@@ -11,6 +11,7 @@ public interface RuneShareConfig extends Config
 {
 	String CONFIG_GROUP = "RuneShare";
 	String API_TOKEN_CONFIG_KEY = "apiToken";
+	String SYNC_QUESTS_AND_LEVELS_CONFIG_KEY = "syncQuestsAndLevels";
 
 	@ConfigItem(
 			keyName = API_TOKEN_CONFIG_KEY,
@@ -39,4 +40,11 @@ public interface RuneShareConfig extends Config
 			description = "If checked, the inventory and equipment you are wearing when a task session starts will be shared with RuneShare."
 	)
 	default boolean shareLoadout() { return true; }
+
+	@ConfigItem(
+			keyName = SYNC_QUESTS_AND_LEVELS_CONFIG_KEY,
+			name = "Sync quests and levels",
+			description = "If checked, your completed quests, real skill levels, account type and league are sent to your RuneShare Unlock Planner for this character when you log in, gain a level or complete a quest. Uncheck it to stop syncing."
+	)
+	default boolean syncQuestsAndLevels() { return false; }
 }

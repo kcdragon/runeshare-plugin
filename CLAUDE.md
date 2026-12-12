@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A RuneLite external plugin for [RuneShare](https://osrs.runeshare.app/), a site for sharing and discovering Old School RuneScape bank tag tabs. The plugin does two things: pushes the player's active bank tag tab to the RuneShare API, and tracks combat "task sessions" (XP gained while fighting a given NPC).
+A RuneLite external plugin for [RuneShare](https://osrs.runeshare.app/), a site for sharing and discovering Old School RuneScape bank tag tabs. The plugin pushes the player's active bank tag tab to the RuneShare API, tracks combat "task sessions" (XP gained while fighting a given NPC), and, when the player opts in with "Sync quests and levels", syncs their completed quests and real levels to their Unlock Planner.
 
 Users authenticate with a per-user API token created at https://osrs.runeshare.app/api_tokens and pasted into the plugin's RuneLite settings.
 
@@ -78,11 +78,12 @@ Combat task events are separately rate-limited to one every 30s (`TIME_BETWEEN_T
 
 All requests go to `https://osrs.runeshare.app`, authenticate with `Authorization: Token token=<apiToken>`, and serialize with one Gson built in `RuneShareApi`'s constructor as `gson.newBuilder().setFieldNamingPolicy(LOWER_CASE_WITH_UNDERSCORES)`. The API expects snake_case, so camelCase Java fields map automatically — new request classes are plain Lombok `@Builder`/`@Getter` DTOs in `app.runeshare.api` and need no annotations to serialize correctly.
 
-Endpoints in use: `GET /api/me`, `POST /api/bank_tabs`, `POST /api/task_sessions`, `PUT /api/task_sessions/{id}`, `POST /api/task_sessions/{id}/task_events`. The server documents them in `docs/API.md` of the `runeshare` repo; fields are only ever added there, so treat any field newer than the endpoint (like `profile_url` on `/me`) as nullable.
+Endpoints in use: `GET /api/me`, `POST /api/bank_tabs`, `POST /api/planner_progress`, `POST /api/task_sessions`, `PUT /api/task_sessions/{id}`, `POST /api/task_sessions/{id}/task_events`. The server documents them in `docs/API.md` of the `runeshare` repo; fields are only ever added there, so treat any field newer than the endpoint (like `profile_url` on `/me`) as nullable.
 
 Every request goes through `RuneShareApi.send`, which logs failures with the response body, reports the outcome to `RuneShareConnection`, and wraps it in an `ApiResponse` (`NO_RESPONSE` when there was none, plus the first entry of a 422's `errors` array). How each call handles failure:
 
 - `POST /api/bank_tabs` — `BankTabSync` keeps only the latest tab, retries transient failures per `RetryPolicy.BANK_TAB` (30s, 60s, 120s), and shows the outcome in the Bank Tabs section.
+- `POST /api/planner_progress` — `PlannerProgressSync` keeps one request in flight; a snapshot taken meanwhile waits and replaces any older waiting one, and a failed one is dropped when a newer one is waiting. Otherwise it retries per `RetryPolicy.PLANNER_PROGRESS`. The plugin takes a snapshot 5 ticks after login, a level-up or a quest points change (`TICKS_TO_WAIT_BEFORE_PROGRESS_SYNC`), so a burst of changes sends one. Leagues worlds send `league_name` from the `LEAGUE_TYPE` varbit (`PlannerCharacter.leagueName`), and worlds with their own stats (Deadman, beta, tournament and the like) send nothing.
 - `POST /api/task_sessions` — no retry; the panel re-enables Start and shows why.
 - `PUT /api/task_sessions/{id}` — retried per `RetryPolicy.STOP_TASK_SESSION`; the panel has already moved on, and only shows a message if every try fails.
 - `POST .../task_events` — no retry, nothing shown. Each event carries total XP, so the next one makes up for a lost one.

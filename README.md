@@ -23,3 +23,5 @@ Install the RuneShare RuneLite plugin. Copy that token into the RuneShare settin
 Check "Auto Save?" if you want to automatically save each bank tag tab in RuneShare.
 
 <img src="/docs/runelite-auto-save-setting.png" alt="Runelite Auto Save Setting" width="300" />
+
+Check "Sync quests and levels" to keep your [Unlock Planner](https://osrs.runeshare.app/planners) up to date. When you log in, gain a level or complete a quest, the plugin sends your completed quests, real skill levels, account type and, on a Leagues world, the league to RuneShare. It's off by default, and unchecking it stops syncing.
