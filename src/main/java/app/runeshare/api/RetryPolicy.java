@@ -20,6 +20,12 @@ public class RetryPolicy {
     public static final RetryPolicy STOP_TASK_SESSION = new RetryPolicy(List.of(5_000L, 5_000L), false);
 
     /**
+     * A newer snapshot replaces a pending retry, so these only matter while the
+     * player's quests and levels stay the same.
+     */
+    public static final RetryPolicy PLANNER_PROGRESS = new RetryPolicy(List.of(30_000L, 60_000L, 120_000L), true);
+
+    /**
      * How long to wait before each retry, so its size is the number of retries.
      */
     List<Long> delaysMs;

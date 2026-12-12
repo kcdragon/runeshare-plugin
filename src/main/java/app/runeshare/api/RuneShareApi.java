@@ -25,6 +25,7 @@ public class RuneShareApi {
     private static final String RUNESHARE_HOST = "https://osrs.runeshare.app";
     private static final String BANK_TABS_PATH = "/api/bank_tabs";
     private static final String ME_PATH = "/api/me";
+    private static final String PLANNER_PROGRESS_PATH = "/api/planner_progress";
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
 
     private final OkHttpClient okHttpClient;
@@ -123,6 +124,39 @@ public class RuneShareApi {
                 .build();
 
         send(request, apiToken, "update bank tab", onResponse::accept);
+    }
+
+    /**
+     * Makes a single attempt. {@link PlannerProgressSync} owns retrying, because
+     * only one snapshot may be in flight and a newer one replaces a pending retry.
+     */
+    public void sendPlannerProgress(final PlannerProgress plannerProgress, final Consumer<PlannerProgressSync.Reply> onReply) {
+        final String apiToken = runeShareConfig.apiToken();
+        final Request request = newRequest(PLANNER_PROGRESS_PATH, apiToken)
+                .post(jsonBody(plannerProgress))
+                .build();
+
+        send(request, apiToken, "sync quests and levels", response -> {
+            final PlannerProgressResponse plannerProgressResponse = parse(response.getBody(), PlannerProgressResponse.class);
+            logUnknownNames(plannerProgressResponse);
+            final String plannerUrl = plannerProgressResponse == null || plannerProgressResponse.getPlanner() == null ? null : plannerProgressResponse.getPlanner().getUrl();
+            onReply.accept(new PlannerProgressSync.Reply(response, plannerUrl));
+        });
+    }
+
+    private static void logUnknownNames(@Nullable final PlannerProgressResponse plannerProgressResponse) {
+        if (plannerProgressResponse == null) {
+            return;
+        }
+
+        final List<String> unknownQuests = plannerProgressResponse.getUnknownQuests();
+        final List<String> unknownSkills = plannerProgressResponse.getUnknownSkills();
+        if (unknownQuests != null && !unknownQuests.isEmpty()) {
+            log.debug("RuneShare doesn't know these quests: {}", unknownQuests);
+        }
+        if (unknownSkills != null && !unknownSkills.isEmpty()) {
+            log.debug("RuneShare doesn't know these skills: {}", unknownSkills);
+        }
     }
 
     private Request.Builder newRequest(final String path, final String apiToken) {

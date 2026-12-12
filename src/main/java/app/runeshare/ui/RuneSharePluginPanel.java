@@ -37,6 +37,8 @@ public class RuneSharePluginPanel extends PluginPanel {
 
     private static final String TASK_SESSIONS_TITLE = "Task Sessions";
 
+    private static final String UNLOCK_PLANNER_TITLE = "Unlock Planner";
+
     private static final DateTimeFormatter SYNCED_AT_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
 
     @NonNull
@@ -53,6 +55,9 @@ public class RuneSharePluginPanel extends PluginPanel {
 
     @NonNull
     private final BankTabSync bankTabSync;
+
+    @NonNull
+    private final PlannerProgressSync plannerProgressSync;
 
     private TagTab activeTagTab = null;
 
@@ -77,7 +82,7 @@ public class RuneSharePluginPanel extends PluginPanel {
     @Nullable
     private String taskSessionError = null;
 
-    public RuneSharePluginPanel(@NonNull RuneShareConfig runeShareConfig, @NonNull RuneShareApi runeShareApi, @NonNull RuneShareConnection runeShareConnection, @NonNull RuneShareSessionTracker runeShareSessionTracker, @NonNull BankTabSync bankTabSync) {
+    public RuneSharePluginPanel(@NonNull RuneShareConfig runeShareConfig, @NonNull RuneShareApi runeShareApi, @NonNull RuneShareConnection runeShareConnection, @NonNull RuneShareSessionTracker runeShareSessionTracker, @NonNull BankTabSync bankTabSync, @NonNull PlannerProgressSync plannerProgressSync) {
         super(true);
 
         this.runeShareConfig = runeShareConfig;
@@ -85,9 +90,11 @@ public class RuneSharePluginPanel extends PluginPanel {
         this.runeShareConnection = runeShareConnection;
         this.runeShareSessionTracker = runeShareSessionTracker;
         this.bankTabSync = bankTabSync;
+        this.plannerProgressSync = plannerProgressSync;
 
         runeShareConnection.setListener(this::onConnectionChanged);
         bankTabSync.setListener(this::redraw);
+        plannerProgressSync.setListener(this::redraw);
 
         setBackground(ColorScheme.DARK_GRAY_COLOR);
         setLayout(new BorderLayout());
@@ -294,6 +301,13 @@ public class RuneSharePluginPanel extends PluginPanel {
         containerPanel.add(Box.createVerticalStrut(6));
         addTaskSessionsSection(containerPanel);
 
+        if (runeShareConfig.syncQuestsAndLevels()) {
+            containerPanel.add(Box.createVerticalStrut(16));
+            containerPanel.add(createSectionHeader(UNLOCK_PLANNER_TITLE));
+            containerPanel.add(Box.createVerticalStrut(6));
+            addUnlockPlannerSection(containerPanel);
+        }
+
         finishPanel(containerPanel);
     }
 
@@ -448,6 +462,48 @@ public class RuneSharePluginPanel extends PluginPanel {
             containerPanel.add(Box.createVerticalStrut(6));
             containerPanel.add(createBodyText(taskSessionError));
         }
+    }
+
+    private void addUnlockPlannerSection(JPanel containerPanel) {
+        final PlannerProgressSync.Status syncStatus = plannerProgressSync.getStatus();
+        if (syncStatus == null) {
+            containerPanel.add(createBodyText("Your quests and levels sync when you log in, gain a level or complete a quest."));
+            return;
+        }
+
+        containerPanel.add(createBodyText(describe(syncStatus)));
+
+        if (syncStatus.getPlannerUrl() != null) {
+            containerPanel.add(Box.createVerticalStrut(6));
+            containerPanel.add(createLink("Open the planner on RuneShare", syncStatus.getPlannerUrl()));
+        }
+    }
+
+    private static String describe(PlannerProgressSync.Status syncStatus) {
+        final String plannerName = plannerName(syncStatus);
+        switch (syncStatus.getState()) {
+            case SYNCING:
+                return "Syncing quests and levels to " + plannerName + "...";
+            case SYNCED:
+                return "Synced quests and levels to " + plannerName + " at " + SYNCED_AT_FORMAT.format(syncStatus.getSyncedAt()) + ".";
+            case RETRYING:
+                return "Couldn't sync quests and levels (" + syncStatus.getFailure() + "), retrying.";
+            case FAILED:
+            default:
+                return asSentence("Couldn't sync quests and levels: " + syncStatus.getFailure());
+        }
+    }
+
+    private static String asSentence(String text) {
+        return text.endsWith(".") ? text : text + ".";
+    }
+
+    private static String plannerName(PlannerProgressSync.Status syncStatus) {
+        final String characterName = syncStatus.getCharacterName() + "'s";
+        if (syncStatus.getLeagueName() == null) {
+            return characterName + " planner";
+        }
+        return characterName + " " + syncStatus.getLeagueName() + " planner";
     }
 
     private void finishPanel(JPanel containerPanel) {
