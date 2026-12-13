@@ -5,6 +5,7 @@ import app.runeshare.api.ConnectionStatus;
 import app.runeshare.api.RuneShareApi;
 import app.runeshare.api.RuneShareBankTab;
 import app.runeshare.api.RuneShareConnection;
+import app.runeshare.api.RuneShareTaskEvent;
 import app.runeshare.ui.RuneSharePluginPanel;
 import com.google.inject.Provides;
 import javax.inject.Inject;
@@ -56,8 +57,7 @@ public class RuneSharePlugin extends Plugin
 	private static final int NAVIGATION_PRIORITY = 100;
 	private static final String PLUGIN_NAME = "RuneShare";
 	private static final long TIME_BETWEEN_TASK_EVENTS_MS = 30 * 1000;
-	@SuppressWarnings("deprecation")
-	private static final EnumSet<Skill> TRAINABLE_SKILLS = EnumSet.complementOf(EnumSet.of(Skill.OVERALL));
+	private static final EnumSet<Skill> ALL_SKILLS = EnumSet.allOf(Skill.class);
 	private static final EnumSet<MenuAction> GAME_OBJECT_OPTIONS = EnumSet.of(
 			MenuAction.GAME_OBJECT_FIRST_OPTION,
 			MenuAction.GAME_OBJECT_SECOND_OPTION,
@@ -120,6 +120,9 @@ public class RuneSharePlugin extends Plugin
 	private final SkillingActivityDetector skillingActivityDetector = new SkillingActivityDetector();
 
 	private SkillingActivityLookups skillingActivityLookups = null;
+
+	@Nullable
+	private EnumSet<WorldType> lastXpProfile = null;
 
 	@Override
 	protected void startUp() throws Exception
@@ -291,11 +294,11 @@ public class RuneSharePlugin extends Plugin
 		final ClickedTarget targetToLookUp = skillingActivityDetector.targetToLookUp();
 		if (targetToLookUp != null && apiTokenUsable())
 		{
-			final WorldMapLocation location = readPlayerWorldMapLocation();
+			final long clickNumber = skillingActivityDetector.getClickNumber();
 			skillingActivityLookups.lookUp(targetToLookUp, skill.getName(), skillingActivity -> clientThread.invokeLater(() -> {
-				if (skillingActivityDetector.activityFound(skillingActivity))
+				if (skillingActivityDetector.activityFound(skillingActivity, clickNumber))
 				{
-					this.panel.updateSkillingActivity(skillingActivity, location);
+					this.panel.updateSkillingActivity(skillingActivity, readPlayerWorldMapLocation());
 				}
 			}));
 		}
@@ -491,7 +494,8 @@ public class RuneSharePlugin extends Plugin
 	 */
 	private void sendTaskEventIfDue(boolean skillingSession) {
 		final boolean sessionBelongsToAnotherCharacter = client.getAccountHash() != runeShareSessionTracker.getSessionAccountHash();
-		if (sessionBelongsToAnotherCharacter)
+		final boolean sessionBelongsToAnotherProgression = !PlayerAccount.xpProfile(client.getWorldType()).equals(runeShareSessionTracker.getSessionXpProfile());
+		if (sessionBelongsToAnotherCharacter || sessionBelongsToAnotherProgression)
 		{
 			return;
 		}
@@ -503,18 +507,8 @@ public class RuneSharePlugin extends Plugin
 			return;
 		}
 
-		final int attackXp = client.getSkillExperience(Skill.ATTACK);
-		final int strengthXp = client.getSkillExperience(Skill.STRENGTH);
-		final int defenceXp = client.getSkillExperience(Skill.DEFENCE);
-		final int rangedXp = client.getSkillExperience(Skill.RANGED);
-		final int magicXp = client.getSkillExperience(Skill.MAGIC);
-		final int hitpointsXp = client.getSkillExperience(Skill.HITPOINTS);
-		final int slayerXp = client.getSkillExperience(Skill.SLAYER);
-		final Map<String, Integer> skillsXp = skillingSession ? readXpBySkillName() : null;
-
-		SwingUtilities.invokeLater(() -> {
-			runeShareSessionTracker.updateXp(attackXp, strengthXp, defenceXp, rangedXp, magicXp, hitpointsXp, slayerXp, skillsXp);
-		});
+		final RuneShareTaskEvent.RuneShareTaskEventBuilder xpSnapshot = skillingSession ? readSkillsXp() : readCombatXp();
+		SwingUtilities.invokeLater(() -> runeShareSessionTracker.sendXp(xpSnapshot));
 
 		lastTaskEventSentAtMs = currentTimeInMs;
 	}
@@ -530,7 +524,7 @@ public class RuneSharePlugin extends Plugin
 	 * logged in sends nothing, so without this the first gain would be missed.
 	 */
 	private void recordXpBaselines() {
-		for (final Skill skill : TRAINABLE_SKILLS)
+		for (final Skill skill : ALL_SKILLS)
 		{
 			skillingActivityDetector.recordXp(skill, client.getSkillExperience(skill));
 		}
@@ -549,16 +543,41 @@ public class RuneSharePlugin extends Plugin
 	/**
 	 * Must run on the client thread.
 	 */
-	private Map<String, Integer> readXpBySkillName() {
+	private RuneShareTaskEvent.RuneShareTaskEventBuilder readCombatXp() {
+		return RuneShareTaskEvent.builder()
+				.attackXp(client.getSkillExperience(Skill.ATTACK))
+				.strengthXp(client.getSkillExperience(Skill.STRENGTH))
+				.defenceXp(client.getSkillExperience(Skill.DEFENCE))
+				.rangedXp(client.getSkillExperience(Skill.RANGED))
+				.magicXp(client.getSkillExperience(Skill.MAGIC))
+				.hitpointsXp(client.getSkillExperience(Skill.HITPOINTS))
+				.slayerXp(client.getSkillExperience(Skill.SLAYER));
+	}
+
+	/**
+	 * Must run on the client thread.
+	 */
+	private RuneShareTaskEvent.RuneShareTaskEventBuilder readSkillsXp() {
 		final Map<String, Integer> xpBySkillName = new LinkedHashMap<>();
-		for (final Skill skill : TRAINABLE_SKILLS)
+		for (final Skill skill : ALL_SKILLS)
 		{
 			xpBySkillName.put(skill.getName(), client.getSkillExperience(skill));
 		}
-		return xpBySkillName;
+		return RuneShareTaskEvent.builder().skillsXp(xpBySkillName);
 	}
 
+	/**
+	 * Must run on the client thread. Moving to a world with its own XP, such as
+	 * Leagues, makes every total jump or drop, so the XP baselines start again.
+	 */
 	private void updateAccountAndWorld() {
+		final EnumSet<WorldType> xpProfile = PlayerAccount.xpProfile(client.getWorldType());
+		if (lastXpProfile != null && !lastXpProfile.equals(xpProfile))
+		{
+			skillingActivityDetector.reset();
+		}
+		lastXpProfile = xpProfile;
+
 		runeShareSessionTracker.setAccountHash(client.getAccountHash());
 		runeShareSessionTracker.setAccountType(getAccountType());
 		runeShareSessionTracker.setWorldTypes(client.getWorldType());

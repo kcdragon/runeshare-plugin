@@ -55,9 +55,10 @@ public class SkillingActivityDetectorTest
 	{
 		detector.targetClicked(YEW_TREE);
 
-		assertTrue(detector.activityFound(new SkillingActivity(YEW_TREE, "Woodcutting: Yew trees")));
+		final long clickNumber = detector.getClickNumber();
+		assertTrue(detector.activityFound(new SkillingActivity(YEW_TREE, "Woodcutting: Yew trees"), clickNumber));
 		assertNull(detector.targetToLookUp());
-		assertFalse(detector.activityFound(new SkillingActivity(YEW_TREE, "Firemaking: Yew logs")));
+		assertFalse(detector.activityFound(new SkillingActivity(YEW_TREE, "Firemaking: Yew logs"), clickNumber));
 
 		detector.targetClicked(YEW_TREE);
 		assertEquals(YEW_TREE, detector.targetToLookUp());
@@ -67,10 +68,23 @@ public class SkillingActivityDetectorTest
 	public void anAnswerForAnEarlierClickIsIgnored()
 	{
 		detector.targetClicked(YEW_TREE);
+		final long yewClick = detector.getClickNumber();
 		detector.targetClicked(FISHING_SPOT);
 
-		assertFalse(detector.activityFound(new SkillingActivity(YEW_TREE, "Woodcutting: Yew trees")));
+		assertFalse(detector.activityFound(new SkillingActivity(YEW_TREE, "Woodcutting: Yew trees"), yewClick));
 		assertEquals(FISHING_SPOT, detector.targetToLookUp());
+	}
+
+	@Test
+	public void anAnswerForTheSameTargetClickedBeforeIsIgnored()
+	{
+		detector.targetClicked(YEW_TREE);
+		final long firstClick = detector.getClickNumber();
+		detector.reset();
+		detector.targetClicked(YEW_TREE);
+
+		assertFalse(detector.activityFound(new SkillingActivity(YEW_TREE, "Woodcutting: Yew trees"), firstClick));
+		assertTrue(detector.activityFound(new SkillingActivity(YEW_TREE, "Woodcutting: Yew trees"), detector.getClickNumber()));
 	}
 
 	@Test

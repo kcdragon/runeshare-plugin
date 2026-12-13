@@ -430,6 +430,7 @@ public class RuneSharePluginPanel extends PluginPanel {
         final boolean sessionStartingOrRunning = startingTaskSession || activeTaskSessionId != null;
         if (!sessionStartingOrRunning && activeNpcId == null && activeSkillingActivity == null) {
             containerPanel.add(createBodyText("Fight an NPC, or chop a tree, mine a rock or fish, to start tracking."));
+            addTaskSessionError(containerPanel);
             return;
         }
 
@@ -497,6 +498,10 @@ public class RuneSharePluginPanel extends PluginPanel {
             containerPanel.add(stopSessionButton);
         }
 
+        addTaskSessionError(containerPanel);
+    }
+
+    private void addTaskSessionError(JPanel containerPanel) {
         if (taskSessionError != null) {
             containerPanel.add(Box.createVerticalStrut(6));
             containerPanel.add(createBodyText(taskSessionError));

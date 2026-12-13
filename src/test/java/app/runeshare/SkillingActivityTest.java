@@ -74,4 +74,12 @@ public class SkillingActivityTest
 				json("{\"Fishing\":1000000,\"Agility\":0,\"Strength\":737627}"),
 				runeshareGson.toJsonTree(skillingTaskEvent).getAsJsonObject().get("skills_xp"));
 	}
+
+	@Test
+	public void skillingTaskEventsLeaveOutTheCombatFields()
+	{
+		final RuneShareTaskEvent skillingTaskEvent = RuneShareTaskEvent.builder().taskSessionId(1).skillsXp(Map.of("Fishing", 1)).build();
+
+		assertEquals(json("{\"task_session_id\":1,\"skills_xp\":{\"Fishing\":1}}"), runeshareGson.toJsonTree(skillingTaskEvent));
+	}
 }

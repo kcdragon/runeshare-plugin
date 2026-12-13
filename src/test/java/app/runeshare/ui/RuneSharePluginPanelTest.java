@@ -197,10 +197,37 @@ public class RuneSharePluginPanelTest
 		SwingUtilities.invokeAndWait(runnable);
 	}
 
+	@Test
+	public void aStopThatFailsAfterLoggingOutStillShowsWhy() throws Exception
+	{
+		onEdt(() -> panel.updateSkillingActivity(CHOPPING_YEW, null));
+		clickButton("Start Session");
+		api.succeed(77);
+		onEdt(() -> panel.clearTarget());
+
+		clickButton("Stop Session");
+		api.failStop("RuneShare couldn't be reached");
+
+		assertTrue(texts().contains("Couldn't stop the session on RuneShare: RuneShare couldn't be reached."));
+	}
+
+	@Test
+	public void aStartThatFailsAfterLoggingOutStillShowsWhy() throws Exception
+	{
+		onEdt(() -> panel.updateSkillingActivity(CHOPPING_YEW, null));
+		clickButton("Start Session");
+		onEdt(() -> panel.clearTarget());
+
+		api.fail("Unknown skilling activity");
+
+		assertTrue(texts().contains("Couldn't start the session: Unknown skilling activity."));
+	}
+
 	private static class CapturingApi extends RuneShareApi
 	{
 		private StartTaskSession startedSession;
 		private StartTaskSessionResponseHandler startHandler;
+		private app.runeshare.api.StopTaskSessionResponseHandler stopHandler;
 
 		CapturingApi(RuneShareConfig config, RuneShareConnection connection)
 		{
@@ -217,6 +244,13 @@ public class RuneSharePluginPanelTest
 		@Override
 		public void stopTaskSession(app.runeshare.api.StopTaskSession stopTaskSession, app.runeshare.api.StopTaskSessionResponseHandler stopTaskSessionResponseHandler)
 		{
+			this.stopHandler = stopTaskSessionResponseHandler;
+		}
+
+		void failStop(String reason) throws Exception
+		{
+			stopHandler.onFailure(reason);
+			onEdt(() -> {});
 		}
 
 		void succeed(int taskSessionId) throws Exception

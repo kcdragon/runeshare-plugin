@@ -11,12 +11,11 @@ import javax.annotation.Nullable;
 import javax.swing.SwingUtilities;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Sessions are started and stopped on the EDT, and responses from RuneShare are
  * handed back to the EDT before touching the session or calling the handlers
- * passed in. {@code running}, {@code skillingSession} and {@code sessionAccountHash}
+ * passed in. {@code running}, {@code skillingSession}, {@code sessionAccountHash} and {@code sessionXpProfile}
  * are also read by the client thread, hence volatile.
  */
 @Slf4j
@@ -43,6 +42,14 @@ public class RuneShareSessionTracker {
     @Getter
     private volatile long sessionAccountHash = -1;
 
+    /**
+     * The world types that keep their own XP the session was started on, so XP
+     * from another progression on the same account, such as Leagues, is never
+     * sent to it.
+     */
+    @Getter
+    private volatile EnumSet<WorldType> sessionXpProfile = EnumSet.noneOf(WorldType.class);
+
     @Setter
     private volatile long accountHash = -1;
 
@@ -64,6 +71,7 @@ public class RuneShareSessionTracker {
 
     public void start(final StartTaskSession startTaskSession, final boolean skilling, final StartTaskSessionResponseHandler startTaskSessionResponseHandler) {
         final long startingAccountHash = accountHash;
+        final EnumSet<WorldType> startingXpProfile = PlayerAccount.xpProfile(worldTypes);
         startTaskSession.setAccountType(accountType);
         // worldTypes is populated from the client thread, which may not have run
         // yet when a session is started, in which case this is not Leagues.
@@ -76,6 +84,7 @@ public class RuneShareSessionTracker {
                 SwingUtilities.invokeLater(() -> {
                     skillingSession = skilling;
                     sessionAccountHash = startingAccountHash;
+                    sessionXpProfile = startingXpProfile;
                     taskSessionId = startTaskSessionResponse.getTaskSessionId();
                     running = true;
                     startTaskSessionResponseHandler.onSuccess(startTaskSessionResponse);
@@ -89,25 +98,16 @@ public class RuneShareSessionTracker {
         });
     }
 
-    public void updateXp(int attackXp, int strengthXp, int defenceXp, int rangedXp, int magicXp, int hitpointsXp, int slayerXp, @Nullable Map<String, Integer> skillsXp) {
+    /**
+     * @param xpSnapshot the XP read on the client thread, without the session id,
+     *                   which only the EDT knows
+     */
+    public void sendXp(RuneShareTaskEvent.RuneShareTaskEventBuilder xpSnapshot) {
         if (!running) {
             return;
         }
 
-        final RuneShareTaskEvent runeShareTaskEvent = RuneShareTaskEvent
-                .builder()
-                .taskSessionId(this.taskSessionId)
-                .attackXp(attackXp)
-                .strengthXp(strengthXp)
-                .defenceXp(defenceXp)
-                .rangedXp(rangedXp)
-                .magicXp(magicXp)
-                .hitpointsXp(hitpointsXp)
-                .slayerXp(slayerXp)
-                .skillsXp(skillsXp)
-                .build();
-
-        runeShareApi.createTaskEvent(runeShareTaskEvent);
+        runeShareApi.createTaskEvent(xpSnapshot.taskSessionId(this.taskSessionId).build());
     }
 
     /**

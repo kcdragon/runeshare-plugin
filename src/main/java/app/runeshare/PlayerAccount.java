@@ -55,6 +55,29 @@ public class PlayerAccount
 		}
 	}
 
+	private static final EnumSet<WorldType> WORLD_TYPES_WITH_THEIR_OWN_XP = EnumSet.of(
+			WorldType.SEASONAL,
+			WorldType.DEADMAN,
+			WorldType.TOURNAMENT_WORLD,
+			WorldType.BETA_WORLD,
+			WorldType.FRESH_START_WORLD);
+
+	/**
+	 * Which progression the player's XP belongs to: Leagues, Deadman, tournament,
+	 * beta and fresh start worlds each keep XP apart from the main game, so XP
+	 * from one is never compared with another's.
+	 */
+	public static EnumSet<WorldType> xpProfile(@Nullable final EnumSet<WorldType> worldTypes)
+	{
+		final EnumSet<WorldType> xpProfile = EnumSet.noneOf(WorldType.class);
+		if (worldTypes != null)
+		{
+			xpProfile.addAll(worldTypes);
+			xpProfile.retainAll(WORLD_TYPES_WITH_THEIR_OWN_XP);
+		}
+		return xpProfile;
+	}
+
 	/**
 	 * Deadman seasonal worlds are flagged SEASONAL too, but they are not Leagues.
 	 */

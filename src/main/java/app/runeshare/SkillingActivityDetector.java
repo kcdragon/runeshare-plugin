@@ -11,7 +11,10 @@ import java.util.Map;
  * follows. It knows nothing about which targets or skills make up an activity:
  * a click followed by XP in any skill is only a candidate, and RuneShare says
  * whether it's an activity it tracks. Once RuneShare has named an activity for
- * a click, later XP can't replace it until the player clicks again.
+ * a click, later XP can't replace it until the player clicks again. Each click
+ * gets its own number, so an answer that arrives late is only ever shown for
+ * the click it was asked for, even when the player clicks the same target again
+ * or logs out in between.
  * <p>
  * Only ever used from the client thread.
  */
@@ -23,9 +26,20 @@ public class SkillingActivityDetector {
 
     private boolean activityFoundForLastClick = false;
 
+    private long clickNumber = 0;
+
     public void targetClicked(ClickedTarget clickedTarget) {
         this.lastClickedTarget = clickedTarget;
         this.activityFoundForLastClick = false;
+        this.clickNumber++;
+    }
+
+    /**
+     * Identifies the last click, to hand back to {@link #activityFound} with the
+     * answer to a lookup made for it.
+     */
+    public long getClickNumber() {
+        return clickNumber;
     }
 
     /**
@@ -48,11 +62,11 @@ public class SkillingActivityDetector {
 
     /**
      * Returns whether the activity should be shown: false when the player has
-     * clicked something else since the lookup started, or an activity was
+     * clicked again or logged out since the lookup started, or an activity was
      * already found for this click.
      */
-    public boolean activityFound(SkillingActivity skillingActivity) {
-        final boolean forLastClick = skillingActivity.getTarget().equals(lastClickedTarget);
+    public boolean activityFound(SkillingActivity skillingActivity, long lookedUpForClickNumber) {
+        final boolean forLastClick = lookedUpForClickNumber == clickNumber && skillingActivity.getTarget().equals(lastClickedTarget);
         if (!forLastClick || activityFoundForLastClick) {
             return false;
         }
@@ -69,5 +83,6 @@ public class SkillingActivityDetector {
         lastXpBySkill.clear();
         lastClickedTarget = null;
         activityFoundForLastClick = false;
+        clickNumber++;
     }
 }

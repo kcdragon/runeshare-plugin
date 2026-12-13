@@ -52,12 +52,16 @@ public class SkillingActivityLookupsTest
 	}
 
 	@Test
-	public void aPendingLookupIsNotAskedAgain()
+	public void aPendingLookupIsNotAskedAgainAndAnswersTheLatestCaller()
 	{
-		lookUp("Woodcutting");
-		lookUp("Woodcutting");
+		final List<String> answeredCallers = new ArrayList<>();
+		lookups.lookUp(YEW_TREE, "Woodcutting", activity -> answeredCallers.add("first"));
+		lookups.lookUp(YEW_TREE, "Woodcutting", activity -> answeredCallers.add("second"));
+
+		lastAnswer().found("Woodcutting: Yew trees");
 
 		assertEquals(List.of("Woodcutting"), askedFor);
+		assertEquals(List.of("second"), answeredCallers);
 	}
 
 	@Test

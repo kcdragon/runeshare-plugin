@@ -15,6 +15,8 @@ import java.util.function.LongSupplier;
  * as the plugin runs. Unknown ones are asked about again after
  * {@link #RECHECK_UNKNOWN_AFTER_MS}, so activities added on RuneShare show up
  * without a restart. Failed requests are forgotten, so the next XP gain retries.
+ * While a request is out, a newer lookup for the same target and skill takes
+ * over its answer, so the answer goes to the latest caller.
  */
 public class SkillingActivityLookups {
     public static final long RECHECK_UNKNOWN_AFTER_MS = 10 * 60 * 1000;
@@ -53,6 +55,8 @@ public class SkillingActivityLookups {
 
     private final Map<Key, Entry> entries = new ConcurrentHashMap<>();
 
+    private final Map<Key, Consumer<SkillingActivity>> waitingForAnswer = new ConcurrentHashMap<>();
+
     public SkillingActivityLookups(Fetcher fetcher, LongSupplier clockMs) {
         this.fetcher = fetcher;
         this.clockMs = clockMs;
@@ -70,27 +74,38 @@ public class SkillingActivityLookups {
             return;
         }
 
-        final boolean askedRecently = entry != null && (entry.isPending() || clockMs.getAsLong() - entry.getUnknownSinceMs() < RECHECK_UNKNOWN_AFTER_MS);
+        if (entry != null && entry.isPending()) {
+            waitingForAnswer.put(key, onFound);
+            return;
+        }
+
+        final boolean askedRecently = entry != null && clockMs.getAsLong() - entry.getUnknownSinceMs() < RECHECK_UNKNOWN_AFTER_MS;
         if (askedRecently) {
             return;
         }
 
         entries.put(key, new Entry(null, true, 0));
+        waitingForAnswer.put(key, onFound);
         fetcher.fetch(target, skillName, new Answer() {
             @Override
             public void found(String activityName) {
                 entries.put(key, new Entry(activityName, false, 0));
-                onFound.accept(new SkillingActivity(target, activityName));
+                final Consumer<SkillingActivity> latestCaller = waitingForAnswer.remove(key);
+                if (latestCaller != null) {
+                    latestCaller.accept(new SkillingActivity(target, activityName));
+                }
             }
 
             @Override
             public void unknown() {
                 entries.put(key, new Entry(null, false, clockMs.getAsLong()));
+                waitingForAnswer.remove(key);
             }
 
             @Override
             public void failed() {
                 entries.remove(key);
+                waitingForAnswer.remove(key);
             }
         });
     }

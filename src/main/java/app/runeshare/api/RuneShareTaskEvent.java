@@ -14,13 +14,13 @@ public class RuneShareTaskEvent {
     @NonNull
     private Integer taskSessionId;
 
-    private int attackXp;
-    private int strengthXp;
-    private int defenceXp;
-    private int rangedXp;
-    private int magicXp;
-    private int hitpointsXp;
-    private int slayerXp;
+    private Integer attackXp;
+    private Integer strengthXp;
+    private Integer defenceXp;
+    private Integer rangedXp;
+    private Integer magicXp;
+    private Integer hitpointsXp;
+    private Integer slayerXp;
 
     private Map<String, Integer> skillsXp;
 }
