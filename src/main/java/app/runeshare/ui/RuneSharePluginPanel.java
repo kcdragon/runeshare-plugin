@@ -3,6 +3,8 @@ package app.runeshare.ui;
 import app.runeshare.PlayerAccount;
 import app.runeshare.RuneShareConfig;
 import app.runeshare.RuneShareSessionTracker;
+import app.runeshare.SkillingActivity;
+import app.runeshare.WorldMapLocation;
 import app.runeshare.api.*;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -64,13 +66,18 @@ public class RuneSharePluginPanel extends PluginPanel {
 
     private Integer activeNpcId = null;
 
-    private Integer activeWorldMapXCoordinate = null;
+    private SkillingActivity activeSkillingActivity = null;
 
-    private Integer activeWorldMapYCoordinate = null;
-
-    private Integer activeWorldMapPlane = null;
+    private WorldMapLocation activeWorldMapLocation = null;
 
     private Integer activeTaskSessionId = null;
+
+    /**
+     * What the starting or running session tracks, kept apart from the target
+     * the player moves on to, so the label above Stop never changes under it.
+     * Null for a combat session.
+     */
+    private SkillingActivity sessionSkillingActivity = null;
 
     private boolean startingTaskSession = false;
 
@@ -115,19 +122,34 @@ public class RuneSharePluginPanel extends PluginPanel {
         drawPanel();
     }
 
-    public void updateNpc(int npcId, @Nullable Integer x, @Nullable Integer y, @Nullable Integer plane) {
+    public void updateNpc(int npcId, @Nullable WorldMapLocation location) {
         if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(() -> updateNpc(npcId, x, y, plane));
+            SwingUtilities.invokeLater(() -> updateNpc(npcId, location));
             return;
         }
 
-        this.activeWorldMapXCoordinate = x;
-        this.activeWorldMapYCoordinate = y;
-        this.activeWorldMapPlane = plane;
+        this.activeWorldMapLocation = sharedLocation(location);
 
-        // The panel doesn't show coordinates, so only a new NPC needs a redraw.
+        // The panel doesn't show coordinates, so only a new target needs a redraw.
         if (!Objects.equals(this.activeNpcId, npcId)) {
             this.activeNpcId = npcId;
+            this.activeSkillingActivity = null;
+
+            drawPanel();
+        }
+    }
+
+    public void updateSkillingActivity(SkillingActivity skillingActivity, @Nullable WorldMapLocation location) {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(() -> updateSkillingActivity(skillingActivity, location));
+            return;
+        }
+
+        this.activeWorldMapLocation = sharedLocation(location);
+
+        if (!Objects.equals(this.activeSkillingActivity, skillingActivity)) {
+            this.activeSkillingActivity = skillingActivity;
+            this.activeNpcId = null;
 
             drawPanel();
         }
@@ -143,9 +165,33 @@ public class RuneSharePluginPanel extends PluginPanel {
             return;
         }
 
-        this.activeWorldMapXCoordinate = null;
-        this.activeWorldMapYCoordinate = null;
-        this.activeWorldMapPlane = null;
+        this.activeWorldMapLocation = null;
+    }
+
+    /**
+     * Forgets what the player was fighting or gathering, for when they log out
+     * and the next character to log in may be someone else.
+     */
+    public void clearTarget() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(this::clearTarget);
+            return;
+        }
+
+        this.activeNpcId = null;
+        this.activeSkillingActivity = null;
+        this.activeWorldMapLocation = null;
+        drawPanel();
+    }
+
+    /**
+     * Location updates are read on the client thread and can arrive after the
+     * player has opted out, so the setting is checked again here, on the EDT,
+     * after any {@link #clearLocation()} it queued.
+     */
+    @Nullable
+    private WorldMapLocation sharedLocation(@Nullable WorldMapLocation location) {
+        return runeShareConfig.shareLocation() ? location : null;
     }
 
     @Override
@@ -168,6 +214,7 @@ public class RuneSharePluginPanel extends PluginPanel {
         if (runeShareConnection.getStatus() == ConnectionStatus.INVALID_TOKEN && activeTaskSessionId != null) {
             runeShareSessionTracker.abandon();
             activeTaskSessionId = null;
+            sessionSkillingActivity = null;
         }
 
         drawPanel();
@@ -380,9 +427,17 @@ public class RuneSharePluginPanel extends PluginPanel {
     }
 
     private void addTaskSessionsSection(JPanel containerPanel) {
-        if (activeNpcId == null) {
-            containerPanel.add(createBodyText("Start fighting an NPC to start tracking."));
+        final boolean sessionStartingOrRunning = startingTaskSession || activeTaskSessionId != null;
+        if (!sessionStartingOrRunning && activeNpcId == null && activeSkillingActivity == null) {
+            containerPanel.add(createBodyText("Fight an NPC, or chop a tree, mine a rock or fish, to start tracking."));
+            addTaskSessionError(containerPanel);
             return;
+        }
+
+        final SkillingActivity shownSkillingActivity = sessionStartingOrRunning ? sessionSkillingActivity : activeSkillingActivity;
+        if (shownSkillingActivity != null) {
+            containerPanel.add(createBodyText(shownSkillingActivity.getName()));
+            containerPanel.add(Box.createVerticalStrut(6));
         }
 
         if (activeTaskSessionId == null) {
@@ -393,15 +448,12 @@ public class RuneSharePluginPanel extends PluginPanel {
                 startingTaskSession = true;
                 taskSessionError = null;
 
-                final StartTaskSession startTaskSession = StartTaskSession
-                        .builder()
-                        .npcRunescapeId(activeNpcId)
-                        .worldMapXCoordinate(activeWorldMapXCoordinate)
-                        .worldMapYCoordinate(activeWorldMapYCoordinate)
-                        .worldMapPlane(activeWorldMapPlane)
-                        .build();
-
-                runeShareSessionTracker.start(startTaskSession, new StartTaskSessionResponseHandler() {
+                sessionSkillingActivity = activeSkillingActivity;
+                final WorldMapLocation startLocation = sharedLocation(activeWorldMapLocation);
+                final StartTaskSession startTaskSession = sessionSkillingActivity != null
+                        ? sessionSkillingActivity.toStartTaskSession(startLocation)
+                        : StartTaskSession.at(startLocation).npcRunescapeId(activeNpcId).build();
+                runeShareSessionTracker.start(startTaskSession, sessionSkillingActivity != null, new StartTaskSessionResponseHandler() {
                     @Override
                     public void onSuccess(StartTaskSessionResponse startTaskSessionResponse) {
                         startingTaskSession = false;
@@ -412,6 +464,7 @@ public class RuneSharePluginPanel extends PluginPanel {
                     @Override
                     public void onFailure(String reason) {
                         startingTaskSession = false;
+                        sessionSkillingActivity = null;
                         taskSessionError = "Couldn't start the session: " + reason + ".";
                         drawPanel();
                     }
@@ -426,6 +479,7 @@ public class RuneSharePluginPanel extends PluginPanel {
                 // The tracker forgets the session straight away, so the panel does
                 // too, rather than leaving Stop up until RuneShare answers.
                 activeTaskSessionId = null;
+                sessionSkillingActivity = null;
                 taskSessionError = null;
                 runeShareSessionTracker.stop(new StopTaskSessionResponseHandler() {
                     @Override
@@ -444,6 +498,10 @@ public class RuneSharePluginPanel extends PluginPanel {
             containerPanel.add(stopSessionButton);
         }
 
+        addTaskSessionError(containerPanel);
+    }
+
+    private void addTaskSessionError(JPanel containerPanel) {
         if (taskSessionError != null) {
             containerPanel.add(Box.createVerticalStrut(6));
             containerPanel.add(createBodyText(taskSessionError));

@@ -5,6 +5,7 @@ import app.runeshare.api.ConnectionStatus;
 import app.runeshare.api.RuneShareApi;
 import app.runeshare.api.RuneShareBankTab;
 import app.runeshare.api.RuneShareConnection;
+import app.runeshare.api.RuneShareTaskEvent;
 import app.runeshare.ui.RuneSharePluginPanel;
 import com.google.inject.Provides;
 import javax.inject.Inject;
@@ -31,11 +32,16 @@ import net.runelite.client.plugins.banktags.tabs.TagTab;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.util.ImageUtil;
+import net.runelite.client.util.Text;
 
+import javax.annotation.Nullable;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -51,6 +57,19 @@ public class RuneSharePlugin extends Plugin
 	private static final int NAVIGATION_PRIORITY = 100;
 	private static final String PLUGIN_NAME = "RuneShare";
 	private static final long TIME_BETWEEN_TASK_EVENTS_MS = 30 * 1000;
+	private static final EnumSet<Skill> ALL_SKILLS = EnumSet.allOf(Skill.class);
+	private static final EnumSet<MenuAction> GAME_OBJECT_OPTIONS = EnumSet.of(
+			MenuAction.GAME_OBJECT_FIRST_OPTION,
+			MenuAction.GAME_OBJECT_SECOND_OPTION,
+			MenuAction.GAME_OBJECT_THIRD_OPTION,
+			MenuAction.GAME_OBJECT_FOURTH_OPTION,
+			MenuAction.GAME_OBJECT_FIFTH_OPTION);
+	private static final EnumSet<MenuAction> NPC_OPTIONS = EnumSet.of(
+			MenuAction.NPC_FIRST_OPTION,
+			MenuAction.NPC_SECOND_OPTION,
+			MenuAction.NPC_THIRD_OPTION,
+			MenuAction.NPC_FOURTH_OPTION,
+			MenuAction.NPC_FIFTH_OPTION);
 
 	@Inject
 	private Client client;
@@ -98,10 +117,18 @@ public class RuneSharePlugin extends Plugin
 
 	private Long lastTaskEventSentAtMs = null;
 
+	private final SkillingActivityDetector skillingActivityDetector = new SkillingActivityDetector();
+
+	private SkillingActivityLookups skillingActivityLookups = null;
+
+	@Nullable
+	private EnumSet<WorldType> lastXpProfile = null;
+
 	@Override
 	protected void startUp() throws Exception
 	{
 		runeShareSessionTracker = new RuneShareSessionTracker(runeShareApi);
+		skillingActivityLookups = new SkillingActivityLookups(runeShareApi::fetchSkillingActivity, System::currentTimeMillis);
 		bankTabSync = new BankTabSync(
 				runeShareApi::sendBankTab,
 				(task, delayMs) -> scheduledExecutorService.schedule(task, delayMs, TimeUnit.MILLISECONDS));
@@ -118,6 +145,7 @@ public class RuneSharePlugin extends Plugin
 
 			updateAccountAndWorld();
 			readLoadoutFromClient();
+			recordXpBaselines();
 			return true;
 		});
 
@@ -215,46 +243,78 @@ public class RuneSharePlugin extends Plugin
 			final int npcId = npc.getId();
 			final boolean npcHasNoDefinition = npcId == -1;
 
-			// The location is best effort: the player, or their location, can be
-			// absent, and the session is still worth tracking without coordinates.
-			// Players can also opt out of sharing it entirely, in which case we
-			// never read it in the first place.
-			Integer x = null;
-			Integer y = null;
-			Integer plane = null;
-			if (runeShareConfig.shareLocation())
-			{
-				final Player localPlayer = client.getLocalPlayer();
-				// getWorldLocation() is in instance space inside an instance, which
-				// doesn't correspond to anywhere on the real map.
-				final WorldPoint playerLocation = localPlayer == null ? null : WorldPoint.fromLocalInstance(client, localPlayer.getLocalLocation());
-				final WorldPoint localWorld = playerLocation == null ? null : WorldPoint.getMirrorPoint(playerLocation, true);
-				x = localWorld == null ? null : localWorld.getX();
-				y = localWorld == null ? null : localWorld.getY();
-				plane = localWorld == null ? null : localWorld.getPlane();
-			}
-
 			if (!npcHasNoDefinition)
 			{
-				this.panel.updateNpc(npcId, x, y, plane);
+				this.panel.updateNpc(npcId, readPlayerWorldMapLocation());
 			}
 
-			long currentTimeInMs = System.currentTimeMillis();
-			if (runeShareSessionTracker.isRunning() && (lastTaskEventSentAtMs == null || lastTaskEventSentAtMs + TIME_BETWEEN_TASK_EVENTS_MS < currentTimeInMs)) {
-				final int attackXp = client.getSkillExperience(Skill.ATTACK);
-				final int strengthXp = client.getSkillExperience(Skill.STRENGTH);
-				final int defenceXp = client.getSkillExperience(Skill.DEFENCE);
-				final int rangedXp = client.getSkillExperience(Skill.RANGED);
-				final int magicXp = client.getSkillExperience(Skill.MAGIC);
-				final int hitpointsXp = client.getSkillExperience(Skill.HITPOINTS);
-				final int slayerXp = client.getSkillExperience(Skill.SLAYER);
-
-				SwingUtilities.invokeLater(() -> {
-					runeShareSessionTracker.updateXp(attackXp, strengthXp, defenceXp, rangedXp, magicXp, hitpointsXp, slayerXp);
-				});
-
-				lastTaskEventSentAtMs = currentTimeInMs;
+			final boolean combatSessionRunning = runeShareSessionTracker.isRunning() && !runeShareSessionTracker.isSkillingSession();
+			if (combatSessionRunning)
+			{
+				sendTaskEventIfDue(false);
 			}
+		}
+	}
+
+	@Subscribe
+	public void onMenuOptionClicked(MenuOptionClicked menuOptionClicked)
+	{
+		final MenuAction menuAction = menuOptionClicked.getMenuAction();
+		final String menuOption = Text.removeTags(menuOptionClicked.getMenuOption());
+
+		if (GAME_OBJECT_OPTIONS.contains(menuAction))
+		{
+			targetClicked(ClickedTarget.gameObject(resolveObjectId(menuOptionClicked.getId()), menuOption));
+		}
+		else if (NPC_OPTIONS.contains(menuAction))
+		{
+			final NPC npc = menuOptionClicked.getMenuEntry().getNpc();
+			if (npc != null && npc.getId() != -1)
+			{
+				targetClicked(ClickedTarget.npc(npc.getId(), menuOption));
+			}
+		}
+	}
+
+	/**
+	 * Must run on the client thread. Asks RuneShare straight away, rather than
+	 * after the first XP drop, so Start shows as soon as the player clicks a
+	 * tree, rock or fishing spot RuneShare knows, even a slow one like a yew.
+	 */
+	private void targetClicked(ClickedTarget clickedTarget) {
+		skillingActivityDetector.targetClicked(clickedTarget);
+		if (skillingActivityLookups == null || panel == null || !apiTokenUsable())
+		{
+			return;
+		}
+
+		final long clickNumber = skillingActivityDetector.getClickNumber();
+		skillingActivityLookups.lookUp(clickedTarget, skillingActivity -> clientThread.invokeLater(() -> {
+			if (skillingActivityDetector.activityFound(skillingActivity, clickNumber))
+			{
+				this.panel.updateSkillingActivity(skillingActivity, readPlayerWorldMapLocation());
+			}
+		}));
+	}
+
+	@Subscribe
+	public void onStatChanged(StatChanged statChanged)
+	{
+		if (runeShareSessionTracker == null || panel == null)
+		{
+			return;
+		}
+
+		final boolean xpGained = skillingActivityDetector.recordXp(statChanged.getSkill(), statChanged.getXp());
+		if (!xpGained)
+		{
+			return;
+		}
+
+		final boolean skillingSessionRunning = runeShareSessionTracker.isRunning() && runeShareSessionTracker.isSkillingSession();
+		if (skillingSessionRunning)
+		{
+			sendTaskEventIfDue(true);
 		}
 	}
 
@@ -292,6 +352,22 @@ public class RuneSharePlugin extends Plugin
 		if (leavingCharacter)
 		{
 			clearLoadout();
+		}
+
+		final boolean characterMayChange = gameState == GameState.LOGIN_SCREEN;
+		if (characterMayChange)
+		{
+			skillingActivityDetector.reset();
+			runeShareSessionTracker.setAccountHash(-1);
+			if (panel != null)
+			{
+				panel.clearTarget();
+			}
+		}
+
+		if (gameState == GameState.LOGGED_IN)
+		{
+			runeShareSessionTracker.setAccountHash(client.getAccountHash());
 		}
 	}
 
@@ -386,12 +462,131 @@ public class RuneSharePlugin extends Plugin
 		runeShareSessionTracker.setEquipmentRunescapeItemIds(equipment == null ? null : Loadout.equipmentItemIds(equipment.getItems()));
 	}
 
+	/**
+	 * Must run on the client thread. The location is best effort: the player, or
+	 * their location, can be absent, and a session is still worth tracking without
+	 * coordinates. Players can also opt out of sharing it entirely, in which case
+	 * it is never read in the first place.
+	 */
+	@Nullable
+	private WorldMapLocation readPlayerWorldMapLocation() {
+		if (!runeShareConfig.shareLocation())
+		{
+			return null;
+		}
+
+		final Player localPlayer = client.getLocalPlayer();
+		// getWorldLocation() is in instance space inside an instance, which
+		// doesn't correspond to anywhere on the real map.
+		final WorldPoint playerLocation = localPlayer == null ? null : WorldPoint.fromLocalInstance(client, localPlayer.getLocalLocation());
+		final WorldPoint localWorld = playerLocation == null ? null : WorldPoint.getMirrorPoint(playerLocation, true);
+		return localWorld == null ? null : new WorldMapLocation(localWorld.getX(), localWorld.getY(), localWorld.getPlane());
+	}
+
+	/**
+	 * Must run on the client thread. Some objects, such as those that change with
+	 * a quest or a varbit, are clicked through a parent id; RuneShare knows them by
+	 * the id of the object the player actually sees.
+	 */
+	private int resolveObjectId(int clickedObjectId) {
+		final ObjectComposition objectDefinition = client.getObjectDefinition(clickedObjectId);
+		final ObjectComposition visibleObject = objectDefinition == null || objectDefinition.getImpostorIds() == null ? null : objectDefinition.getImpostor();
+		return visibleObject == null ? clickedObjectId : visibleObject.getId();
+	}
+
+	/**
+	 * Must run on the client thread. Each event carries total XP, so sending at
+	 * most one every {@link #TIME_BETWEEN_TASK_EVENTS_MS} loses nothing. A
+	 * skilling session sends every skill's total, since one activity can train
+	 * several, such as Fishing, Agility and Strength from barbarian fishing.
+	 */
+	private void sendTaskEventIfDue(boolean skillingSession) {
+		final boolean sessionBelongsToAnotherCharacter = client.getAccountHash() != runeShareSessionTracker.getSessionAccountHash();
+		final boolean sessionBelongsToAnotherProgression = !PlayerAccount.xpProfile(client.getWorldType()).equals(runeShareSessionTracker.getSessionXpProfile());
+		if (sessionBelongsToAnotherCharacter || sessionBelongsToAnotherProgression)
+		{
+			return;
+		}
+
+		final long currentTimeInMs = System.currentTimeMillis();
+		final boolean taskEventDue = lastTaskEventSentAtMs == null || lastTaskEventSentAtMs + TIME_BETWEEN_TASK_EVENTS_MS < currentTimeInMs;
+		if (!taskEventDue)
+		{
+			return;
+		}
+
+		final RuneShareTaskEvent.RuneShareTaskEventBuilder xpSnapshot = skillingSession ? readSkillsXp() : readCombatXp();
+		SwingUtilities.invokeLater(() -> runeShareSessionTracker.sendXp(xpSnapshot));
+
+		lastTaskEventSentAtMs = currentTimeInMs;
+	}
+
 	private void clearLoadout() {
 		runeShareSessionTracker.setBackpackRunescapeItemIds(null);
 		runeShareSessionTracker.setEquipmentRunescapeItemIds(null);
 	}
 
+	/**
+	 * Must run on the client thread. Login sends every skill's total through
+	 * StatChanged, which sets the baselines; enabling the plugin while already
+	 * logged in sends nothing, so without this the first gain would be missed.
+	 */
+	private void recordXpBaselines() {
+		for (final Skill skill : ALL_SKILLS)
+		{
+			skillingActivityDetector.recordXp(skill, client.getSkillExperience(skill));
+		}
+	}
+
+	/**
+	 * Without a working token every lookup would be refused, and a refusal
+	 * would mark the connection as broken.
+	 */
+	private boolean apiTokenUsable() {
+		final String apiToken = runeShareConfig.apiToken();
+		final ConnectionStatus connectionStatus = runeShareConnection.getStatus();
+		return apiToken != null && !apiToken.isEmpty() && connectionStatus != ConnectionStatus.INVALID_TOKEN && connectionStatus != ConnectionStatus.API_DISABLED;
+	}
+
+	/**
+	 * Must run on the client thread.
+	 */
+	private RuneShareTaskEvent.RuneShareTaskEventBuilder readCombatXp() {
+		return RuneShareTaskEvent.builder()
+				.attackXp(client.getSkillExperience(Skill.ATTACK))
+				.strengthXp(client.getSkillExperience(Skill.STRENGTH))
+				.defenceXp(client.getSkillExperience(Skill.DEFENCE))
+				.rangedXp(client.getSkillExperience(Skill.RANGED))
+				.magicXp(client.getSkillExperience(Skill.MAGIC))
+				.hitpointsXp(client.getSkillExperience(Skill.HITPOINTS))
+				.slayerXp(client.getSkillExperience(Skill.SLAYER));
+	}
+
+	/**
+	 * Must run on the client thread.
+	 */
+	private RuneShareTaskEvent.RuneShareTaskEventBuilder readSkillsXp() {
+		final Map<String, Integer> xpBySkillName = new LinkedHashMap<>();
+		for (final Skill skill : ALL_SKILLS)
+		{
+			xpBySkillName.put(skill.getName(), client.getSkillExperience(skill));
+		}
+		return RuneShareTaskEvent.builder().skillsXp(xpBySkillName);
+	}
+
+	/**
+	 * Must run on the client thread. Moving to a world with its own XP, such as
+	 * Leagues, makes every total jump or drop, so the XP baselines start again.
+	 */
 	private void updateAccountAndWorld() {
+		final EnumSet<WorldType> xpProfile = PlayerAccount.xpProfile(client.getWorldType());
+		if (lastXpProfile != null && !lastXpProfile.equals(xpProfile))
+		{
+			skillingActivityDetector.reset();
+		}
+		lastXpProfile = xpProfile;
+
+		runeShareSessionTracker.setAccountHash(client.getAccountHash());
 		runeShareSessionTracker.setAccountType(getAccountType());
 		runeShareSessionTracker.setWorldTypes(client.getWorldType());
 	}

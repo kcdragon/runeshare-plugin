@@ -70,4 +70,12 @@ public class PlayerAccountTest
 		bankTab.setAccountType(null);
 		assertFalse(runeshareGson.toJson(bankTab).contains("account_type"));
 	}
+
+	@Test
+	public void xpProfileKeepsOnlyWorldTypesWithTheirOwnXp()
+	{
+		assertEquals(EnumSet.noneOf(WorldType.class), PlayerAccount.xpProfile(EnumSet.of(WorldType.MEMBERS, WorldType.PVP)));
+		assertEquals(EnumSet.of(WorldType.SEASONAL), PlayerAccount.xpProfile(EnumSet.of(WorldType.MEMBERS, WorldType.SEASONAL)));
+		assertEquals(EnumSet.noneOf(WorldType.class), PlayerAccount.xpProfile(null));
+	}
 }
