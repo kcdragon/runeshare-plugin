@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+@AGENTS.md
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## What this is
@@ -13,8 +15,7 @@ Users authenticate with a per-user API token created at https://osrs.runeshare.a
 Java 11 is required — `build.gradle` sets `options.release.set(11)`, matching the RuneLite plugin hub. The Gradle wrapper is 8.10, which cannot run on JDK 23+. A `mise.toml` pins `java = "temurin-11.0.32+9"`, so prefixing with `mise exec --` picks up the right JDK regardless of the global default.
 
 ```bash
-mise exec -- ./gradlew build       # compile + test
-mise exec -- ./gradlew clean build # full rebuild
+mise exec -- ./gradlew compileJava compileTestJava   # compile only; agents never run the tests (see AGENTS.md)
 ```
 
 To run RuneLite with the plugin loaded, launch the `app.runeshare.RuneSharePluginTest` main class (test source set) with program args `--debug --developer-mode`. `.run/RuneSharePluginTest.run.xml` is a ready-made IntelliJ configuration for this. From the CLI:
@@ -24,7 +25,7 @@ mise exec -- ./gradlew shadowJar   # fat jar with RuneLite + plugin, Main-Class 
 java -jar build/libs/RuneShare-1.0-SNAPSHOT-all.jar --debug --developer-mode
 ```
 
-There is no lint task and no checkstyle config. Despite the name, `RuneSharePluginTest` is a launcher `main`, not a JUnit test. The real tests are JUnit 4 unit tests of pure helpers (`LoadoutTest`, `PlayerAccountTest`, `SkillingActivityDetectorTest`) and `RuneSharePluginPanelTest`, which drives the real panel headlessly with a capturing `RuneShareApi` subclass; run one with `mise exec -- ./gradlew test --tests app.runeshare.PlayerAccountTest`. Logic that reads the `client` is kept thin so that the mapping it feeds can be extracted into such a helper and tested.
+There is no lint task and no checkstyle config. Despite the name, `RuneSharePluginTest` is a launcher `main`, not a JUnit test. The real tests are JUnit 4 unit tests of pure helpers (`LoadoutTest`, `PlayerAccountTest`, `SkillingActivityDetectorTest`) and `RuneSharePluginPanelTest`, which drives the real panel headlessly with a capturing `RuneShareApi` subclass. Agents don't run them (see AGENTS.md). Logic that reads the `client` is kept thin so that the mapping it feeds can be extracted into such a helper and tested.
 
 ## Dependency versions
 
