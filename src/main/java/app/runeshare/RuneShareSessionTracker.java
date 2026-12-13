@@ -16,8 +16,8 @@ import java.util.List;
 /**
  * Sessions are started and stopped on the EDT, and responses from RuneShare are
  * handed back to the EDT before touching the session or calling the handlers
- * passed in. {@code running} and {@code sessionSkill} are also read by the
- * client thread, hence volatile.
+ * passed in. {@code running}, {@code sessionSkill} and {@code sessionAccountHash}
+ * are also read by the client thread, hence volatile.
  */
 @Slf4j
 public class RuneShareSessionTracker {
@@ -37,6 +37,16 @@ public class RuneShareSessionTracker {
     @Nullable
     private volatile Skill sessionSkill = null;
 
+    /**
+     * The account the session was started on, so XP from another character
+     * logged in later is never sent to it.
+     */
+    @Getter
+    private volatile long sessionAccountHash = -1;
+
+    @Setter
+    private volatile long accountHash = -1;
+
     @Setter
     private EnumSet<WorldType> worldTypes = null;
 
@@ -54,6 +64,7 @@ public class RuneShareSessionTracker {
     }
 
     public void start(final StartTaskSession startTaskSession, @Nullable final Skill skill, final StartTaskSessionResponseHandler startTaskSessionResponseHandler) {
+        final long startingAccountHash = accountHash;
         startTaskSession.setAccountType(accountType);
         // worldTypes is populated from the client thread, which may not have run
         // yet when a session is started, in which case this is not Leagues.
@@ -65,6 +76,7 @@ public class RuneShareSessionTracker {
             public void onSuccess(StartTaskSessionResponse startTaskSessionResponse) {
                 SwingUtilities.invokeLater(() -> {
                     sessionSkill = skill;
+                    sessionAccountHash = startingAccountHash;
                     taskSessionId = startTaskSessionResponse.getTaskSessionId();
                     running = true;
                     startTaskSessionResponseHandler.onSuccess(startTaskSessionResponse);

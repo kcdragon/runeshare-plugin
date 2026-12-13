@@ -24,7 +24,7 @@ mise exec -- ./gradlew shadowJar   # fat jar with RuneLite + plugin, Main-Class 
 java -jar build/libs/RuneShare-1.0-SNAPSHOT-all.jar --debug --developer-mode
 ```
 
-There is no lint task and no checkstyle config. Despite the name, `RuneSharePluginTest` is a launcher `main`, not a JUnit test. The real tests are JUnit 4 unit tests of pure helpers (`LoadoutTest`, `PlayerAccountTest`, `SkillingActivityDetectorTest`); run one with `mise exec -- ./gradlew test --tests app.runeshare.PlayerAccountTest`. Logic that reads the `client` is kept thin so that the mapping it feeds can be extracted into such a helper and tested.
+There is no lint task and no checkstyle config. Despite the name, `RuneSharePluginTest` is a launcher `main`, not a JUnit test. The real tests are JUnit 4 unit tests of pure helpers (`LoadoutTest`, `PlayerAccountTest`, `SkillingActivityDetectorTest`) and `RuneSharePluginPanelTest`, which drives the real panel headlessly with a capturing `RuneShareApi` subclass; run one with `mise exec -- ./gradlew test --tests app.runeshare.PlayerAccountTest`. Logic that reads the `client` is kept thin so that the mapping it feeds can be extracted into such a helper and tested.
 
 ## Dependency versions
 
@@ -76,9 +76,11 @@ Task events are separately rate-limited to one every 30s (`TIME_BETWEEN_TASK_EVE
 
 ### Skilling sessions
 
-There is no event for "the player started chopping", so `SkillingActivityDetector` infers it: `onMenuOptionClicked` remembers the last game object or NPC option clicked (`ClickedTarget`), and `onStatChanged` turns it into a `SkillingActivity` once Woodcutting, Mining or Fishing XP goes up. A click alone (a bank booth, Examine) never counts. Object ids are resolved through `getImpostor()` so a varbit-driven object is sent as the one the player sees.
+There is no event for "the player started chopping", so `SkillingActivityDetector` infers it: `onMenuOptionClicked` remembers the last game object or NPC option clicked (`ClickedTarget`), and `onStatChanged` turns it into a `SkillingActivity` once XP goes up in a skill that target can give: Woodcutting or Mining for a game object, Fishing for an NPC. A click alone (a bank booth, Examine) never counts, and the first skill confirmed for a click sticks. `StatChanged` also fires for boosts with unchanged XP, so everything downstream of it, task events included, runs only on a real gain. XP baselines come from login's `StatChanged` burst, or from `recordGatheringXpBaselines()` when the plugin is enabled mid-game. Object ids are resolved through `getImpostor()` so a varbit-driven object is sent as the one the player sees.
 
 A skilling session is started with `object_runescape_id` (trees, rocks) or `npc_runescape_id` (fishing spots, which are NPCs) plus `menu_option`, the option text, which tells activities at the same spot apart (Cage → Lobsters, Harpoon → Tuna and swordfish). Its task events are sent from `StatChanged` in that skill and carry `skill_xp`, which the server requires on every skilling event; hitsplats send events only for combat sessions, so a combat session behaves as it always has.
+
+Every session is bound to the account it started on (`sessionAccountHash`): after a logout, another character's XP is never sent to it. Logging out also clears the panel's target. The panel keeps the started activity (`sessionSkillingActivity`) apart from the latest candidate, so the label above Stop doesn't change, and it re-checks Share Location on the EDT when a location arrives and at Start, since a location read on the client thread can land after the player opted out.
 
 ### API conventions
 

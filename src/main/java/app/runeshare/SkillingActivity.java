@@ -20,13 +20,10 @@ public class SkillingActivity {
 
     public StartTaskSession toStartTaskSession(@Nullable WorldMapLocation location) {
         return StartTaskSession
-                .builder()
+                .at(location)
                 .objectRunescapeId(target.getObjectRunescapeId())
                 .npcRunescapeId(target.getNpcRunescapeId())
                 .menuOption(target.getMenuOption())
-                .worldMapXCoordinate(location == null ? null : location.getX())
-                .worldMapYCoordinate(location == null ? null : location.getY())
-                .worldMapPlane(location == null ? null : location.getPlane())
                 .build();
     }
 

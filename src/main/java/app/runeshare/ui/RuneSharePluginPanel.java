@@ -73,6 +73,13 @@ public class RuneSharePluginPanel extends PluginPanel {
 
     private Integer activeTaskSessionId = null;
 
+    /**
+     * What the starting or running session tracks, kept apart from the target
+     * the player moves on to, so the label above Stop never changes under it.
+     * Null for a combat session.
+     */
+    private SkillingActivity sessionSkillingActivity = null;
+
     private boolean startingTaskSession = false;
 
     @Nullable
@@ -122,7 +129,7 @@ public class RuneSharePluginPanel extends PluginPanel {
             return;
         }
 
-        this.activeWorldMapLocation = location;
+        this.activeWorldMapLocation = sharedLocation(location);
 
         // The panel doesn't show coordinates, so only a new target needs a redraw.
         if (!Objects.equals(this.activeNpcId, npcId)) {
@@ -139,7 +146,7 @@ public class RuneSharePluginPanel extends PluginPanel {
             return;
         }
 
-        this.activeWorldMapLocation = location;
+        this.activeWorldMapLocation = sharedLocation(location);
 
         if (!Objects.equals(this.activeSkillingActivity, skillingActivity)) {
             this.activeSkillingActivity = skillingActivity;
@@ -162,6 +169,32 @@ public class RuneSharePluginPanel extends PluginPanel {
         this.activeWorldMapLocation = null;
     }
 
+    /**
+     * Forgets what the player was fighting or gathering, for when they log out
+     * and the next character to log in may be someone else.
+     */
+    public void clearTarget() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(this::clearTarget);
+            return;
+        }
+
+        this.activeNpcId = null;
+        this.activeSkillingActivity = null;
+        this.activeWorldMapLocation = null;
+        drawPanel();
+    }
+
+    /**
+     * Location updates are read on the client thread and can arrive after the
+     * player has opted out, so the setting is checked again here, on the EDT,
+     * after any {@link #clearLocation()} it queued.
+     */
+    @Nullable
+    private WorldMapLocation sharedLocation(@Nullable WorldMapLocation location) {
+        return runeShareConfig.shareLocation() ? location : null;
+    }
+
     @Override
     public void onActivate() {
         final ConnectionStatus status = runeShareConnection.getStatus();
@@ -182,6 +215,7 @@ public class RuneSharePluginPanel extends PluginPanel {
         if (runeShareConnection.getStatus() == ConnectionStatus.INVALID_TOKEN && activeTaskSessionId != null) {
             runeShareSessionTracker.abandon();
             activeTaskSessionId = null;
+            sessionSkillingActivity = null;
         }
 
         drawPanel();
@@ -394,13 +428,15 @@ public class RuneSharePluginPanel extends PluginPanel {
     }
 
     private void addTaskSessionsSection(JPanel containerPanel) {
-        if (activeNpcId == null && activeSkillingActivity == null) {
+        final boolean sessionStartingOrRunning = startingTaskSession || activeTaskSessionId != null;
+        if (!sessionStartingOrRunning && activeNpcId == null && activeSkillingActivity == null) {
             containerPanel.add(createBodyText("Fight an NPC, or chop a tree, mine a rock or fish, to start tracking."));
             return;
         }
 
-        if (activeSkillingActivity != null) {
-            containerPanel.add(createBodyText(activeSkillingActivity.describe()));
+        final SkillingActivity shownSkillingActivity = sessionStartingOrRunning ? sessionSkillingActivity : activeSkillingActivity;
+        if (shownSkillingActivity != null) {
+            containerPanel.add(createBodyText(shownSkillingActivity.describe()));
             containerPanel.add(Box.createVerticalStrut(6));
         }
 
@@ -412,10 +448,12 @@ public class RuneSharePluginPanel extends PluginPanel {
                 startingTaskSession = true;
                 taskSessionError = null;
 
-                final StartTaskSession startTaskSession = activeSkillingActivity != null
-                        ? activeSkillingActivity.toStartTaskSession(activeWorldMapLocation)
-                        : startCombatTaskSession();
-                final Skill sessionSkill = activeSkillingActivity == null ? null : activeSkillingActivity.getSkill();
+                sessionSkillingActivity = activeSkillingActivity;
+                final WorldMapLocation startLocation = sharedLocation(activeWorldMapLocation);
+                final StartTaskSession startTaskSession = sessionSkillingActivity != null
+                        ? sessionSkillingActivity.toStartTaskSession(startLocation)
+                        : StartTaskSession.at(startLocation).npcRunescapeId(activeNpcId).build();
+                final Skill sessionSkill = sessionSkillingActivity == null ? null : sessionSkillingActivity.getSkill();
 
                 runeShareSessionTracker.start(startTaskSession, sessionSkill, new StartTaskSessionResponseHandler() {
                     @Override
@@ -428,6 +466,7 @@ public class RuneSharePluginPanel extends PluginPanel {
                     @Override
                     public void onFailure(String reason) {
                         startingTaskSession = false;
+                        sessionSkillingActivity = null;
                         taskSessionError = "Couldn't start the session: " + reason + ".";
                         drawPanel();
                     }
@@ -442,6 +481,7 @@ public class RuneSharePluginPanel extends PluginPanel {
                 // The tracker forgets the session straight away, so the panel does
                 // too, rather than leaving Stop up until RuneShare answers.
                 activeTaskSessionId = null;
+                sessionSkillingActivity = null;
                 taskSessionError = null;
                 runeShareSessionTracker.stop(new StopTaskSessionResponseHandler() {
                     @Override
@@ -464,16 +504,6 @@ public class RuneSharePluginPanel extends PluginPanel {
             containerPanel.add(Box.createVerticalStrut(6));
             containerPanel.add(createBodyText(taskSessionError));
         }
-    }
-
-    private StartTaskSession startCombatTaskSession() {
-        return StartTaskSession
-                .builder()
-                .npcRunescapeId(activeNpcId)
-                .worldMapXCoordinate(activeWorldMapLocation == null ? null : activeWorldMapLocation.getX())
-                .worldMapYCoordinate(activeWorldMapLocation == null ? null : activeWorldMapLocation.getY())
-                .worldMapPlane(activeWorldMapLocation == null ? null : activeWorldMapLocation.getPlane())
-                .build();
     }
 
     private void finishPanel(JPanel containerPanel) {

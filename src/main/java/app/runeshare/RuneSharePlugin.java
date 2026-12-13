@@ -135,6 +135,7 @@ public class RuneSharePlugin extends Plugin
 
 			updateAccountAndWorld();
 			readLoadoutFromClient();
+			recordGatheringXpBaselines();
 			return true;
 		});
 
@@ -275,7 +276,13 @@ public class RuneSharePlugin extends Plugin
 		}
 
 		final Skill skill = statChanged.getSkill();
-		final SkillingActivity skillingActivity = skillingActivityDetector.xpChanged(skill, statChanged.getXp());
+		final boolean xpGained = skillingActivityDetector.recordXp(skill, statChanged.getXp());
+		if (!xpGained)
+		{
+			return;
+		}
+
+		final SkillingActivity skillingActivity = skillingActivityDetector.activityForGainIn(skill);
 		if (skillingActivity != null)
 		{
 			this.panel.updateSkillingActivity(skillingActivity, readPlayerWorldMapLocation());
@@ -322,7 +329,22 @@ public class RuneSharePlugin extends Plugin
 		if (leavingCharacter)
 		{
 			clearLoadout();
+		}
+
+		final boolean characterMayChange = gameState == GameState.LOGIN_SCREEN;
+		if (characterMayChange)
+		{
 			skillingActivityDetector.reset();
+			runeShareSessionTracker.setAccountHash(-1);
+			if (panel != null)
+			{
+				panel.clearTarget();
+			}
+		}
+
+		if (gameState == GameState.LOGGED_IN)
+		{
+			runeShareSessionTracker.setAccountHash(client.getAccountHash());
 		}
 	}
 
@@ -454,6 +476,12 @@ public class RuneSharePlugin extends Plugin
 	 * most one every {@link #TIME_BETWEEN_TASK_EVENTS_MS} loses nothing.
 	 */
 	private void sendTaskEventIfDue(@Nullable Skill sessionSkill) {
+		final boolean sessionBelongsToAnotherCharacter = client.getAccountHash() != runeShareSessionTracker.getSessionAccountHash();
+		if (sessionBelongsToAnotherCharacter)
+		{
+			return;
+		}
+
 		final long currentTimeInMs = System.currentTimeMillis();
 		final boolean taskEventDue = lastTaskEventSentAtMs == null || lastTaskEventSentAtMs + TIME_BETWEEN_TASK_EVENTS_MS < currentTimeInMs;
 		if (!taskEventDue)
@@ -482,7 +510,20 @@ public class RuneSharePlugin extends Plugin
 		runeShareSessionTracker.setEquipmentRunescapeItemIds(null);
 	}
 
+	/**
+	 * Must run on the client thread. Login sends every skill's total through
+	 * StatChanged, which sets the baselines; enabling the plugin while already
+	 * logged in sends nothing, so without this the first gain would be missed.
+	 */
+	private void recordGatheringXpBaselines() {
+		for (final Skill gatheringSkill : SkillingActivityDetector.gatheringSkills())
+		{
+			skillingActivityDetector.recordXp(gatheringSkill, client.getSkillExperience(gatheringSkill));
+		}
+	}
+
 	private void updateAccountAndWorld() {
+		runeShareSessionTracker.setAccountHash(client.getAccountHash());
 		runeShareSessionTracker.setAccountType(getAccountType());
 		runeShareSessionTracker.setWorldTypes(client.getWorldType());
 	}
