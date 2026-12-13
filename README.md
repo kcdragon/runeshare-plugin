@@ -23,3 +23,7 @@ Install the RuneShare RuneLite plugin. Copy that token into the RuneShare settin
 Check "Auto Save?" if you want to automatically save each bank tag tab in RuneShare.
 
 <img src="/docs/runelite-auto-save-setting.png" alt="Runelite Auto Save Setting" width="300" />
+
+## Task sessions
+
+Track your XP per hour on RuneShare. Attack an NPC, or start chopping a tree, mining a rock or fishing, and the RuneShare panel shows what it will track, such as "Chopping: Yew tree" or "Fishing: Fishing spot (Cage)". Press Start Session, and your XP rates appear on your [Task Sessions](https://osrs.runeshare.app/live_task_session) page as you go. Press Stop Session when you're done.

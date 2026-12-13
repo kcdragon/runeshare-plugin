@@ -5,9 +5,10 @@ import lombok.Getter;
 import lombok.NonNull;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
-import net.runelite.api.NPC;
+import net.runelite.api.Skill;
 import net.runelite.api.WorldType;
 
+import javax.annotation.Nullable;
 import javax.swing.SwingUtilities;
 import java.util.EnumSet;
 import java.util.List;
@@ -15,7 +16,8 @@ import java.util.List;
 /**
  * Sessions are started and stopped on the EDT, and responses from RuneShare are
  * handed back to the EDT before touching the session or calling the handlers
- * passed in. {@code running} is also read by the client thread, hence volatile.
+ * passed in. {@code running} and {@code sessionSkill} are also read by the
+ * client thread, hence volatile.
  */
 @Slf4j
 public class RuneShareSessionTracker {
@@ -27,6 +29,13 @@ public class RuneShareSessionTracker {
     private volatile boolean running = false;
 
     private Integer taskSessionId = null;
+
+    /**
+     * The skill a skilling session tracks, or null for a combat session.
+     */
+    @Getter
+    @Nullable
+    private volatile Skill sessionSkill = null;
 
     @Setter
     private EnumSet<WorldType> worldTypes = null;
@@ -44,7 +53,7 @@ public class RuneShareSessionTracker {
         this.runeShareApi = runeShareApi;
     }
 
-    public void start(final StartTaskSession startTaskSession, final StartTaskSessionResponseHandler startTaskSessionResponseHandler) {
+    public void start(final StartTaskSession startTaskSession, @Nullable final Skill skill, final StartTaskSessionResponseHandler startTaskSessionResponseHandler) {
         startTaskSession.setAccountType(accountType);
         // worldTypes is populated from the client thread, which may not have run
         // yet when a session is started, in which case this is not Leagues.
@@ -55,8 +64,9 @@ public class RuneShareSessionTracker {
             @Override
             public void onSuccess(StartTaskSessionResponse startTaskSessionResponse) {
                 SwingUtilities.invokeLater(() -> {
-                    running = true;
+                    sessionSkill = skill;
                     taskSessionId = startTaskSessionResponse.getTaskSessionId();
+                    running = true;
                     startTaskSessionResponseHandler.onSuccess(startTaskSessionResponse);
                 });
             }
@@ -68,7 +78,7 @@ public class RuneShareSessionTracker {
         });
     }
 
-    public void updateXp(int attackXp, int strengthXp, int defenceXp, int rangedXp, int magicXp, int hitpointsXp, int slayerXp) {
+    public void updateXp(int attackXp, int strengthXp, int defenceXp, int rangedXp, int magicXp, int hitpointsXp, int slayerXp, @Nullable Integer skillXp) {
         if (!running) {
             return;
         }
@@ -83,6 +93,7 @@ public class RuneShareSessionTracker {
                 .magicXp(magicXp)
                 .hitpointsXp(hitpointsXp)
                 .slayerXp(slayerXp)
+                .skillXp(skillXp)
                 .build();
 
         runeShareApi.createTaskEvent(runeShareTaskEvent);
@@ -95,10 +106,12 @@ public class RuneShareSessionTracker {
     public void abandon() {
         this.running = false;
         this.taskSessionId = null;
+        this.sessionSkill = null;
     }
 
     public void stop(StopTaskSessionResponseHandler stopTaskSessionResponseHandler) {
         this.running = false;
+        this.sessionSkill = null;
 
         final StopTaskSession stopTaskSession = StopTaskSession.builder().taskSessionId(this.taskSessionId).build();
         runeShareApi.stopTaskSession(stopTaskSession, new StopTaskSessionResponseHandler() {

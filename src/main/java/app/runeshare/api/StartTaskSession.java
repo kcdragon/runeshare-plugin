@@ -10,7 +10,9 @@ import java.util.List;
 @Setter
 @Builder
 public class StartTaskSession {
-    private int npcRunescapeId;
+    private Integer npcRunescapeId;
+    private Integer objectRunescapeId;
+    private String menuOption;
     private boolean leagues;
     private String accountType;
     private Integer worldMapXCoordinate;

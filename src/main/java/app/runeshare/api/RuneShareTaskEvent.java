@@ -19,4 +19,6 @@ public class RuneShareTaskEvent {
     private int magicXp;
     private int hitpointsXp;
     private int slayerXp;
+
+    private Integer skillXp;
 }

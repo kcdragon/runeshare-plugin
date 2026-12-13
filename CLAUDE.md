@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A RuneLite external plugin for [RuneShare](https://osrs.runeshare.app/), a site for sharing and discovering Old School RuneScape bank tag tabs. The plugin does two things: pushes the player's active bank tag tab to the RuneShare API, and tracks combat "task sessions" (XP gained while fighting a given NPC).
+A RuneLite external plugin for [RuneShare](https://osrs.runeshare.app/), a site for sharing and discovering Old School RuneScape bank tag tabs. The plugin does two things: pushes the player's active bank tag tab to the RuneShare API, and tracks "task sessions": XP gained while fighting a given NPC, or while gathering at a tree, rock or fishing spot (Woodcutting, Mining and Fishing).
 
 Users authenticate with a per-user API token created at https://osrs.runeshare.app/api_tokens and pasted into the plugin's RuneLite settings.
 
@@ -24,7 +24,7 @@ mise exec -- ./gradlew shadowJar   # fat jar with RuneLite + plugin, Main-Class 
 java -jar build/libs/RuneShare-1.0-SNAPSHOT-all.jar --debug --developer-mode
 ```
 
-There is no lint task and no checkstyle config. Despite the name, `RuneSharePluginTest` is a launcher `main`, not a JUnit test. The real tests are JUnit 4 unit tests of pure helpers (`LoadoutTest`, `PlayerAccountTest`); run one with `mise exec -- ./gradlew test --tests app.runeshare.PlayerAccountTest`. Logic that reads the `client` is kept thin so that the mapping it feeds can be extracted into such a helper and tested.
+There is no lint task and no checkstyle config. Despite the name, `RuneSharePluginTest` is a launcher `main`, not a JUnit test. The real tests are JUnit 4 unit tests of pure helpers (`LoadoutTest`, `PlayerAccountTest`, `SkillingActivityDetectorTest`); run one with `mise exec -- ./gradlew test --tests app.runeshare.PlayerAccountTest`. Logic that reads the `client` is kept thin so that the mapping it feeds can be extracted into such a helper and tested.
 
 ## Dependency versions
 
@@ -53,7 +53,7 @@ try renaming first.
 Three layers, with the plugin class as the only thing touching RuneLite events:
 
 - **`RuneSharePlugin`** — the RuneLite entry point. Subscribes to game events, owns all mutable "what is currently active" state, registers the nav button/panel.
-- **`RuneShareSessionTracker`** — task-session state machine (running or not, current `taskSessionId`). Sits between the plugin and the API so the panel can start/stop sessions without knowing about HTTP.
+- **`RuneShareSessionTracker`** — task-session state machine (running or not, current `taskSessionId`, and `sessionSkill` for a skilling session). Sits between the plugin and the API so the panel can start/stop sessions without knowing about HTTP.
 - **`RuneShareApi`** — all HTTP. `@Singleton`, injected with RuneLite's shared `OkHttpClient` and `Gson`.
 - **`api/RuneShareConnection`** — whether RuneShare accepts the configured token (`ConnectionStatus`) and whose it is (`CurrentUser`, from `GET /api/me`). Every response from every endpoint is reported to it, so a token revoked mid-session shows up without a restart. Reports carry the token the request was sent with and are ignored once the player has changed it.
 - **`ui/RuneSharePluginPanel`** — the side panel.
@@ -72,7 +72,13 @@ Retries are scheduled on RuneLite's injected `ScheduledExecutorService`. It is s
 
 There are no RuneLite events for "the bank tag tab changed", so `onGameTick` polls: each tick it compares the active tag, item IDs, and layout against the cached copies and acts only on a difference. The cached `Layout` and item list are **defensive copies** (`new Layout(layout)`, `new ArrayList<>(itemIds)`) because RuneLite mutates the originals in place — comparing against a live reference would always report "unchanged". Preserve that when editing.
 
-Combat task events are separately rate-limited to one every 30s (`TIME_BETWEEN_TASK_EVENTS_MS`) via `lastTaskEventSentAtMs`, since hitsplats fire far too often to send each one.
+Task events are separately rate-limited to one every 30s (`TIME_BETWEEN_TASK_EVENTS_MS`) via `lastTaskEventSentAtMs`, since hitsplats and XP drops fire far too often to send each one.
+
+### Skilling sessions
+
+There is no event for "the player started chopping", so `SkillingActivityDetector` infers it: `onMenuOptionClicked` remembers the last game object or NPC option clicked (`ClickedTarget`), and `onStatChanged` turns it into a `SkillingActivity` once Woodcutting, Mining or Fishing XP goes up. A click alone (a bank booth, Examine) never counts. Object ids are resolved through `getImpostor()` so a varbit-driven object is sent as the one the player sees.
+
+A skilling session is started with `object_runescape_id` (trees, rocks) or `npc_runescape_id` (fishing spots, which are NPCs) plus `menu_option`, the option text, which tells activities at the same spot apart (Cage → Lobsters, Harpoon → Tuna and swordfish). Its task events are sent from `StatChanged` in that skill and carry `skill_xp`, which the server requires on every skilling event; hitsplats send events only for combat sessions, so a combat session behaves as it always has.
 
 ### API conventions
 
@@ -89,7 +95,7 @@ Every request goes through `RuneShareApi.send`, which logs failures with the res
 
 ### Panel rendering
 
-`RuneSharePluginPanel.drawPanel()` rebuilds the entire panel from scratch (`removeAll()` then re-add) on every update rather than mutating existing components. Every state change funnels through it, so follow that pattern rather than introducing incremental updates. What renders is driven by, in order: whether an API token is configured, the `ConnectionStatus` (a rejected token hides everything else), whether there is an active tag tab, whether `autoSave` is on (auto-save message vs. a manual "Sync to RuneShare" button), and whether an NPC is being fought (Start/Stop Session button).
+`RuneSharePluginPanel.drawPanel()` rebuilds the entire panel from scratch (`removeAll()` then re-add) on every update rather than mutating existing components. Every state change funnels through it, so follow that pattern rather than introducing incremental updates. What renders is driven by, in order: whether an API token is configured, the `ConnectionStatus` (a rejected token hides everything else), whether there is an active tag tab, whether `autoSave` is on (auto-save message vs. a manual "Sync to RuneShare" button), and whether an NPC is being fought or a skilling activity was detected (Start/Stop Session button, with "Chopping: Yew tree" above it for skilling).
 
 `RuneShareConfig.autoSave()` defaults to `false`, i.e. manual sync.
 
