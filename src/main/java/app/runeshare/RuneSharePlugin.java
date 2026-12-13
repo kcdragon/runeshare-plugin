@@ -38,7 +38,9 @@ import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -54,6 +56,8 @@ public class RuneSharePlugin extends Plugin
 	private static final int NAVIGATION_PRIORITY = 100;
 	private static final String PLUGIN_NAME = "RuneShare";
 	private static final long TIME_BETWEEN_TASK_EVENTS_MS = 30 * 1000;
+	@SuppressWarnings("deprecation")
+	private static final EnumSet<Skill> TRAINABLE_SKILLS = EnumSet.complementOf(EnumSet.of(Skill.OVERALL));
 	private static final EnumSet<MenuAction> GAME_OBJECT_OPTIONS = EnumSet.of(
 			MenuAction.GAME_OBJECT_FIRST_OPTION,
 			MenuAction.GAME_OBJECT_SECOND_OPTION,
@@ -241,7 +245,7 @@ public class RuneSharePlugin extends Plugin
 			final boolean combatSessionRunning = runeShareSessionTracker.isRunning() && runeShareSessionTracker.getSessionSkill() == null;
 			if (combatSessionRunning)
 			{
-				sendTaskEventIfDue(null);
+				sendTaskEventIfDue(false);
 			}
 		}
 	}
@@ -288,10 +292,10 @@ public class RuneSharePlugin extends Plugin
 			this.panel.updateSkillingActivity(skillingActivity, readPlayerWorldMapLocation());
 		}
 
-		final boolean sessionTracksThisSkill = runeShareSessionTracker.isRunning() && runeShareSessionTracker.getSessionSkill() == skill;
-		if (sessionTracksThisSkill)
+		final boolean skillingSessionRunning = runeShareSessionTracker.isRunning() && runeShareSessionTracker.getSessionSkill() != null;
+		if (skillingSessionRunning)
 		{
-			sendTaskEventIfDue(skill);
+			sendTaskEventIfDue(true);
 		}
 	}
 
@@ -473,9 +477,11 @@ public class RuneSharePlugin extends Plugin
 
 	/**
 	 * Must run on the client thread. Each event carries total XP, so sending at
-	 * most one every {@link #TIME_BETWEEN_TASK_EVENTS_MS} loses nothing.
+	 * most one every {@link #TIME_BETWEEN_TASK_EVENTS_MS} loses nothing. A
+	 * skilling session sends every skill's total, since one activity can train
+	 * several, such as Fishing, Agility and Strength from barbarian fishing.
 	 */
-	private void sendTaskEventIfDue(@Nullable Skill sessionSkill) {
+	private void sendTaskEventIfDue(boolean skillingSession) {
 		final boolean sessionBelongsToAnotherCharacter = client.getAccountHash() != runeShareSessionTracker.getSessionAccountHash();
 		if (sessionBelongsToAnotherCharacter)
 		{
@@ -496,10 +502,10 @@ public class RuneSharePlugin extends Plugin
 		final int magicXp = client.getSkillExperience(Skill.MAGIC);
 		final int hitpointsXp = client.getSkillExperience(Skill.HITPOINTS);
 		final int slayerXp = client.getSkillExperience(Skill.SLAYER);
-		final Integer skillXp = sessionSkill == null ? null : client.getSkillExperience(sessionSkill);
+		final Map<String, Integer> skillsXp = skillingSession ? readXpBySkillName() : null;
 
 		SwingUtilities.invokeLater(() -> {
-			runeShareSessionTracker.updateXp(attackXp, strengthXp, defenceXp, rangedXp, magicXp, hitpointsXp, slayerXp, skillXp);
+			runeShareSessionTracker.updateXp(attackXp, strengthXp, defenceXp, rangedXp, magicXp, hitpointsXp, slayerXp, skillsXp);
 		});
 
 		lastTaskEventSentAtMs = currentTimeInMs;
@@ -520,6 +526,18 @@ public class RuneSharePlugin extends Plugin
 		{
 			skillingActivityDetector.recordXp(gatheringSkill, client.getSkillExperience(gatheringSkill));
 		}
+	}
+
+	/**
+	 * Must run on the client thread.
+	 */
+	private Map<String, Integer> readXpBySkillName() {
+		final Map<String, Integer> xpBySkillName = new LinkedHashMap<>();
+		for (final Skill skill : TRAINABLE_SKILLS)
+		{
+			xpBySkillName.put(skill.getName(), client.getSkillExperience(skill));
+		}
+		return xpBySkillName;
 	}
 
 	private void updateAccountAndWorld() {

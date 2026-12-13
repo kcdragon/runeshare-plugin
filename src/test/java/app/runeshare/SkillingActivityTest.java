@@ -9,6 +9,9 @@ import com.google.gson.JsonObject;
 import net.runelite.api.Skill;
 import org.junit.Test;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 
@@ -60,18 +63,24 @@ public class SkillingActivityTest
 	}
 
 	@Test
-	public void combatTaskEventsLeaveOutSkillXp()
+	public void combatTaskEventsLeaveOutSkillsXp()
 	{
 		final RuneShareTaskEvent combatTaskEvent = RuneShareTaskEvent.builder().taskSessionId(1).attackXp(10).build();
 
-		assertFalse(runeshareGson.toJsonTree(combatTaskEvent).getAsJsonObject().has("skill_xp"));
+		assertFalse(runeshareGson.toJsonTree(combatTaskEvent).getAsJsonObject().has("skills_xp"));
 	}
 
 	@Test
-	public void skillingTaskEventsSendSkillXpEvenWhenItIsZero()
+	public void skillingTaskEventsSendEverySkillKeyedByItsName()
 	{
-		final RuneShareTaskEvent skillingTaskEvent = RuneShareTaskEvent.builder().taskSessionId(1).skillXp(0).build();
+		final Map<String, Integer> xpBySkillName = new LinkedHashMap<>();
+		xpBySkillName.put("Fishing", 1_000_000);
+		xpBySkillName.put("Agility", 0);
+		xpBySkillName.put("Strength", 737_627);
+		final RuneShareTaskEvent skillingTaskEvent = RuneShareTaskEvent.builder().taskSessionId(1).skillsXp(xpBySkillName).build();
 
-		assertEquals(0, runeshareGson.toJsonTree(skillingTaskEvent).getAsJsonObject().get("skill_xp").getAsInt());
+		assertEquals(
+				json("{\"Fishing\":1000000,\"Agility\":0,\"Strength\":737627}"),
+				runeshareGson.toJsonTree(skillingTaskEvent).getAsJsonObject().get("skills_xp"));
 	}
 }

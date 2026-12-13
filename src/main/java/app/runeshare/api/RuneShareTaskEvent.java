@@ -5,6 +5,8 @@ import lombok.Getter;
 import lombok.NonNull;
 import lombok.Setter;
 
+import java.util.Map;
+
 @Getter
 @Setter
 @Builder
@@ -20,5 +22,5 @@ public class RuneShareTaskEvent {
     private int hitpointsXp;
     private int slayerXp;
 
-    private Integer skillXp;
+    private Map<String, Integer> skillsXp;
 }

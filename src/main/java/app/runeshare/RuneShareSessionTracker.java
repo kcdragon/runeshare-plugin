@@ -12,6 +12,7 @@ import javax.annotation.Nullable;
 import javax.swing.SwingUtilities;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Sessions are started and stopped on the EDT, and responses from RuneShare are
@@ -90,7 +91,7 @@ public class RuneShareSessionTracker {
         });
     }
 
-    public void updateXp(int attackXp, int strengthXp, int defenceXp, int rangedXp, int magicXp, int hitpointsXp, int slayerXp, @Nullable Integer skillXp) {
+    public void updateXp(int attackXp, int strengthXp, int defenceXp, int rangedXp, int magicXp, int hitpointsXp, int slayerXp, @Nullable Map<String, Integer> skillsXp) {
         if (!running) {
             return;
         }
@@ -105,7 +106,7 @@ public class RuneShareSessionTracker {
                 .magicXp(magicXp)
                 .hitpointsXp(hitpointsXp)
                 .slayerXp(slayerXp)
-                .skillXp(skillXp)
+                .skillsXp(skillsXp)
                 .build();
 
         runeShareApi.createTaskEvent(runeShareTaskEvent);
