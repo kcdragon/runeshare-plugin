@@ -119,10 +119,13 @@ public class RuneSharePlugin extends Plugin
 
 	private final SkillingActivityDetector skillingActivityDetector = new SkillingActivityDetector();
 
+	private SkillingActivityLookups skillingActivityLookups = null;
+
 	@Override
 	protected void startUp() throws Exception
 	{
 		runeShareSessionTracker = new RuneShareSessionTracker(runeShareApi);
+		skillingActivityLookups = new SkillingActivityLookups(runeShareApi::fetchSkillingActivity, System::currentTimeMillis);
 		bankTabSync = new BankTabSync(
 				runeShareApi::sendBankTab,
 				(task, delayMs) -> scheduledExecutorService.schedule(task, delayMs, TimeUnit.MILLISECONDS));
@@ -139,7 +142,7 @@ public class RuneSharePlugin extends Plugin
 
 			updateAccountAndWorld();
 			readLoadoutFromClient();
-			recordGatheringXpBaselines();
+			recordXpBaselines();
 			return true;
 		});
 
@@ -242,7 +245,7 @@ public class RuneSharePlugin extends Plugin
 				this.panel.updateNpc(npcId, readPlayerWorldMapLocation());
 			}
 
-			final boolean combatSessionRunning = runeShareSessionTracker.isRunning() && runeShareSessionTracker.getSessionSkill() == null;
+			final boolean combatSessionRunning = runeShareSessionTracker.isRunning() && !runeShareSessionTracker.isSkillingSession();
 			if (combatSessionRunning)
 			{
 				sendTaskEventIfDue(false);
@@ -255,18 +258,17 @@ public class RuneSharePlugin extends Plugin
 	{
 		final MenuAction menuAction = menuOptionClicked.getMenuAction();
 		final String menuOption = Text.removeTags(menuOptionClicked.getMenuOption());
-		final String targetName = Text.removeTags(menuOptionClicked.getMenuTarget());
 
 		if (GAME_OBJECT_OPTIONS.contains(menuAction))
 		{
-			skillingActivityDetector.targetClicked(ClickedTarget.gameObject(resolveObjectId(menuOptionClicked.getId()), menuOption, targetName));
+			skillingActivityDetector.targetClicked(ClickedTarget.gameObject(resolveObjectId(menuOptionClicked.getId()), menuOption));
 		}
 		else if (NPC_OPTIONS.contains(menuAction))
 		{
 			final NPC npc = menuOptionClicked.getMenuEntry().getNpc();
 			if (npc != null && npc.getId() != -1)
 			{
-				skillingActivityDetector.targetClicked(ClickedTarget.npc(npc.getId(), menuOption, Text.removeTags(npc.getName())));
+				skillingActivityDetector.targetClicked(ClickedTarget.npc(npc.getId(), menuOption));
 			}
 		}
 	}
@@ -286,13 +288,19 @@ public class RuneSharePlugin extends Plugin
 			return;
 		}
 
-		final SkillingActivity skillingActivity = skillingActivityDetector.activityForGainIn(skill);
-		if (skillingActivity != null)
+		final ClickedTarget targetToLookUp = skillingActivityDetector.targetToLookUp();
+		if (targetToLookUp != null && apiTokenUsable())
 		{
-			this.panel.updateSkillingActivity(skillingActivity, readPlayerWorldMapLocation());
+			final WorldMapLocation location = readPlayerWorldMapLocation();
+			skillingActivityLookups.lookUp(targetToLookUp, skill.getName(), skillingActivity -> clientThread.invokeLater(() -> {
+				if (skillingActivityDetector.activityFound(skillingActivity))
+				{
+					this.panel.updateSkillingActivity(skillingActivity, location);
+				}
+			}));
 		}
 
-		final boolean skillingSessionRunning = runeShareSessionTracker.isRunning() && runeShareSessionTracker.getSessionSkill() != null;
+		final boolean skillingSessionRunning = runeShareSessionTracker.isRunning() && runeShareSessionTracker.isSkillingSession();
 		if (skillingSessionRunning)
 		{
 			sendTaskEventIfDue(true);
@@ -521,11 +529,21 @@ public class RuneSharePlugin extends Plugin
 	 * StatChanged, which sets the baselines; enabling the plugin while already
 	 * logged in sends nothing, so without this the first gain would be missed.
 	 */
-	private void recordGatheringXpBaselines() {
-		for (final Skill gatheringSkill : SkillingActivityDetector.gatheringSkills())
+	private void recordXpBaselines() {
+		for (final Skill skill : TRAINABLE_SKILLS)
 		{
-			skillingActivityDetector.recordXp(gatheringSkill, client.getSkillExperience(gatheringSkill));
+			skillingActivityDetector.recordXp(skill, client.getSkillExperience(skill));
 		}
+	}
+
+	/**
+	 * Without a working token every lookup would be refused, and a refusal
+	 * would mark the connection as broken.
+	 */
+	private boolean apiTokenUsable() {
+		final String apiToken = runeShareConfig.apiToken();
+		final ConnectionStatus connectionStatus = runeShareConnection.getStatus();
+		return apiToken != null && !apiToken.isEmpty() && connectionStatus != ConnectionStatus.INVALID_TOKEN && connectionStatus != ConnectionStatus.API_DISABLED;
 	}
 
 	/**

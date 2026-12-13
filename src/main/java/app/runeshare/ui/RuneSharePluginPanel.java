@@ -8,7 +8,6 @@ import app.runeshare.WorldMapLocation;
 import app.runeshare.api.*;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
-import net.runelite.api.Skill;
 import net.runelite.client.plugins.banktags.tabs.Layout;
 import net.runelite.client.plugins.banktags.tabs.TagTab;
 import net.runelite.client.ui.ColorScheme;
@@ -436,7 +435,7 @@ public class RuneSharePluginPanel extends PluginPanel {
 
         final SkillingActivity shownSkillingActivity = sessionStartingOrRunning ? sessionSkillingActivity : activeSkillingActivity;
         if (shownSkillingActivity != null) {
-            containerPanel.add(createBodyText(shownSkillingActivity.describe()));
+            containerPanel.add(createBodyText(shownSkillingActivity.getName()));
             containerPanel.add(Box.createVerticalStrut(6));
         }
 
@@ -453,9 +452,7 @@ public class RuneSharePluginPanel extends PluginPanel {
                 final StartTaskSession startTaskSession = sessionSkillingActivity != null
                         ? sessionSkillingActivity.toStartTaskSession(startLocation)
                         : StartTaskSession.at(startLocation).npcRunescapeId(activeNpcId).build();
-                final Skill sessionSkill = sessionSkillingActivity == null ? null : sessionSkillingActivity.getSkill();
-
-                runeShareSessionTracker.start(startTaskSession, sessionSkill, new StartTaskSessionResponseHandler() {
+                runeShareSessionTracker.start(startTaskSession, sessionSkillingActivity != null, new StartTaskSessionResponseHandler() {
                     @Override
                     public void onSuccess(StartTaskSessionResponse startTaskSessionResponse) {
                         startingTaskSession = false;

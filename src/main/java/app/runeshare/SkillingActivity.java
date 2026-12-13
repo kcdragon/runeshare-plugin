@@ -2,21 +2,18 @@ package app.runeshare;
 
 import app.runeshare.api.StartTaskSession;
 import lombok.Value;
-import net.runelite.api.Skill;
 
 import javax.annotation.Nullable;
 
+/**
+ * A clicked target RuneShare recognised as a skilling activity, with the name
+ * RuneShare gave it, such as "Woodcutting: Yew trees".
+ */
 @Value
 public class SkillingActivity {
     ClickedTarget target;
 
-    Skill skill;
-
-    public String describe() {
-        final boolean optionPicksTheCatch = target.getNpcRunescapeId() != null;
-        final String targetDescription = optionPicksTheCatch ? target.getName() + " (" + target.getMenuOption() + ")" : target.getName();
-        return gerund() + ": " + targetDescription;
-    }
+    String name;
 
     public StartTaskSession toStartTaskSession(@Nullable WorldMapLocation location) {
         return StartTaskSession
@@ -25,18 +22,5 @@ public class SkillingActivity {
                 .npcRunescapeId(target.getNpcRunescapeId())
                 .menuOption(target.getMenuOption())
                 .build();
-    }
-
-    private String gerund() {
-        switch (skill) {
-            case WOODCUTTING:
-                return "Chopping";
-            case MINING:
-                return "Mining";
-            case FISHING:
-                return "Fishing";
-            default:
-                return skill.getName();
-        }
     }
 }

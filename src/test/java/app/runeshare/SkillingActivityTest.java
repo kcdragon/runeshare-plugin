@@ -6,7 +6,6 @@ import com.google.gson.FieldNamingPolicy;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
-import net.runelite.api.Skill;
 import org.junit.Test;
 
 import java.util.LinkedHashMap;
@@ -35,17 +34,9 @@ public class SkillingActivityTest
 	}
 
 	@Test
-	public void describesWhatWillBeTracked()
-	{
-		assertEquals("Chopping: Yew tree", new SkillingActivity(ClickedTarget.gameObject(10822, "Chop down", "Yew tree"), Skill.WOODCUTTING).describe());
-		assertEquals("Mining: Iron rocks", new SkillingActivity(ClickedTarget.gameObject(11364, "Mine", "Iron rocks"), Skill.MINING).describe());
-		assertEquals("Fishing: Fishing spot (Cage)", new SkillingActivity(ClickedTarget.npc(1522, "Cage", "Fishing spot"), Skill.FISHING).describe());
-	}
-
-	@Test
 	public void treesAndRocksStartWithTheObjectId()
 	{
-		final SkillingActivity yewTree = new SkillingActivity(ClickedTarget.gameObject(10822, "Chop down", "Yew tree"), Skill.WOODCUTTING);
+		final SkillingActivity yewTree = new SkillingActivity(ClickedTarget.gameObject(10822, "Chop down"), "Woodcutting: Yew trees");
 
 		assertEquals(
 				json("{\"object_runescape_id\":10822,\"menu_option\":\"Chop down\",\"leagues\":false,\"world_map_x_coordinate\":3087,\"world_map_y_coordinate\":3481,\"world_map_plane\":0}"),
@@ -55,7 +46,7 @@ public class SkillingActivityTest
 	@Test
 	public void fishingSpotsStartWithTheNpcIdAndNoLocationWhenItIsNotShared()
 	{
-		final SkillingActivity lobsters = new SkillingActivity(ClickedTarget.npc(1522, "Cage", "Fishing spot"), Skill.FISHING);
+		final SkillingActivity lobsters = new SkillingActivity(ClickedTarget.npc(1522, "Cage"), "Fishing: Lobsters");
 
 		assertEquals(
 				json("{\"npc_runescape_id\":1522,\"menu_option\":\"Cage\",\"leagues\":false}"),

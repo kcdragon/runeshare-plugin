@@ -4,37 +4,28 @@ import net.runelite.api.Skill;
 
 import javax.annotation.Nullable;
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.Map;
-import java.util.Set;
 
 /**
- * Works out what the player is gathering from the last game object or NPC they
- * clicked and the XP that follows. A click alone proves nothing, since it could
- * be a bank booth or a shopkeeper, so a target only becomes an activity once
- * XP goes up in a gathering skill that target can give: Woodcutting or Mining
- * for a game object, Fishing for an NPC (fishing spots are NPCs). The first
- * skill confirmed for a click sticks, so a late XP drop from something else
- * can't relabel it.
+ * Pairs the last game object or NPC the player clicked with the XP that
+ * follows. It knows nothing about which targets or skills make up an activity:
+ * a click followed by XP in any skill is only a candidate, and RuneShare says
+ * whether it's an activity it tracks. Once RuneShare has named an activity for
+ * a click, later XP can't replace it until the player clicks again.
  * <p>
  * Only ever used from the client thread.
  */
 public class SkillingActivityDetector {
-    private static final Set<Skill> GAME_OBJECT_SKILLS = EnumSet.of(Skill.WOODCUTTING, Skill.MINING);
-
-    private static final Set<Skill> NPC_SKILLS = EnumSet.of(Skill.FISHING);
-
     private final Map<Skill, Integer> lastXpBySkill = new EnumMap<>(Skill.class);
 
     @Nullable
     private ClickedTarget lastClickedTarget = null;
 
-    @Nullable
-    private Skill confirmedSkill = null;
+    private boolean activityFoundForLastClick = false;
 
     public void targetClicked(ClickedTarget clickedTarget) {
         this.lastClickedTarget = clickedTarget;
-        this.confirmedSkill = null;
+        this.activityFoundForLastClick = false;
     }
 
     /**
@@ -47,22 +38,27 @@ public class SkillingActivityDetector {
     }
 
     /**
-     * The activity a gain in this skill came from, or null when it didn't come
-     * from gathering at the last clicked target.
+     * The target to ask RuneShare about after an XP gain, or null when nothing
+     * was clicked or RuneShare already named the activity for this click.
      */
     @Nullable
-    public SkillingActivity activityForGainIn(Skill skill) {
-        if (lastClickedTarget == null || !skillsGivenBy(lastClickedTarget).contains(skill)) {
-            return null;
+    public ClickedTarget targetToLookUp() {
+        return activityFoundForLastClick ? null : lastClickedTarget;
+    }
+
+    /**
+     * Returns whether the activity should be shown: false when the player has
+     * clicked something else since the lookup started, or an activity was
+     * already found for this click.
+     */
+    public boolean activityFound(SkillingActivity skillingActivity) {
+        final boolean forLastClick = skillingActivity.getTarget().equals(lastClickedTarget);
+        if (!forLastClick || activityFoundForLastClick) {
+            return false;
         }
 
-        final boolean confirmedForAnotherSkill = confirmedSkill != null && confirmedSkill != skill;
-        if (confirmedForAnotherSkill) {
-            return null;
-        }
-
-        confirmedSkill = skill;
-        return new SkillingActivity(lastClickedTarget, skill);
+        activityFoundForLastClick = true;
+        return true;
     }
 
     /**
@@ -72,16 +68,6 @@ public class SkillingActivityDetector {
     public void reset() {
         lastXpBySkill.clear();
         lastClickedTarget = null;
-        confirmedSkill = null;
-    }
-
-    public static Set<Skill> gatheringSkills() {
-        final Set<Skill> gatheringSkills = EnumSet.copyOf(GAME_OBJECT_SKILLS);
-        gatheringSkills.addAll(NPC_SKILLS);
-        return gatheringSkills;
-    }
-
-    private static Set<Skill> skillsGivenBy(ClickedTarget clickedTarget) {
-        return clickedTarget.getNpcRunescapeId() != null ? NPC_SKILLS : GAME_OBJECT_SKILLS;
+        activityFoundForLastClick = false;
     }
 }

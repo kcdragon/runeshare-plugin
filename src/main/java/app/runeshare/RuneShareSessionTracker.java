@@ -5,7 +5,6 @@ import lombok.Getter;
 import lombok.NonNull;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
-import net.runelite.api.Skill;
 import net.runelite.api.WorldType;
 
 import javax.annotation.Nullable;
@@ -17,7 +16,7 @@ import java.util.Map;
 /**
  * Sessions are started and stopped on the EDT, and responses from RuneShare are
  * handed back to the EDT before touching the session or calling the handlers
- * passed in. {@code running}, {@code sessionSkill} and {@code sessionAccountHash}
+ * passed in. {@code running}, {@code skillingSession} and {@code sessionAccountHash}
  * are also read by the client thread, hence volatile.
  */
 @Slf4j
@@ -32,11 +31,10 @@ public class RuneShareSessionTracker {
     private Integer taskSessionId = null;
 
     /**
-     * The skill a skilling session tracks, or null for a combat session.
+     * Whether the session was started from a skilling activity rather than a fight.
      */
     @Getter
-    @Nullable
-    private volatile Skill sessionSkill = null;
+    private volatile boolean skillingSession = false;
 
     /**
      * The account the session was started on, so XP from another character
@@ -64,7 +62,7 @@ public class RuneShareSessionTracker {
         this.runeShareApi = runeShareApi;
     }
 
-    public void start(final StartTaskSession startTaskSession, @Nullable final Skill skill, final StartTaskSessionResponseHandler startTaskSessionResponseHandler) {
+    public void start(final StartTaskSession startTaskSession, final boolean skilling, final StartTaskSessionResponseHandler startTaskSessionResponseHandler) {
         final long startingAccountHash = accountHash;
         startTaskSession.setAccountType(accountType);
         // worldTypes is populated from the client thread, which may not have run
@@ -76,7 +74,7 @@ public class RuneShareSessionTracker {
             @Override
             public void onSuccess(StartTaskSessionResponse startTaskSessionResponse) {
                 SwingUtilities.invokeLater(() -> {
-                    sessionSkill = skill;
+                    skillingSession = skilling;
                     sessionAccountHash = startingAccountHash;
                     taskSessionId = startTaskSessionResponse.getTaskSessionId();
                     running = true;
@@ -119,12 +117,12 @@ public class RuneShareSessionTracker {
     public void abandon() {
         this.running = false;
         this.taskSessionId = null;
-        this.sessionSkill = null;
+        this.skillingSession = false;
     }
 
     public void stop(StopTaskSessionResponseHandler stopTaskSessionResponseHandler) {
         this.running = false;
-        this.sessionSkill = null;
+        this.skillingSession = false;
 
         final StopTaskSession stopTaskSession = StopTaskSession.builder().taskSessionId(this.taskSessionId).build();
         runeShareApi.stopTaskSession(stopTaskSession, new StopTaskSessionResponseHandler() {

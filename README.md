@@ -26,4 +26,4 @@ Check "Auto Save?" if you want to automatically save each bank tag tab in RuneSh
 
 ## Task sessions
 
-Track your XP per hour on RuneShare. Attack an NPC, or start chopping a tree, mining a rock or fishing, and the RuneShare panel shows what it will track, such as "Chopping: Yew tree" or "Fishing: Fishing spot (Cage)". Press Start Session, and your XP rates appear on your [Task Sessions](https://osrs.runeshare.app/live_task_session) page as you go. Press Stop Session when you're done.
+Track your XP per hour on RuneShare. Attack an NPC, or start a skilling activity RuneShare tracks, such as chopping a tree, mining a rock or fishing, and the RuneShare panel shows what it will track, such as "Woodcutting: Yew trees" or "Fishing: Lobsters". Press Start Session, and your XP rates appear on your [Task Sessions](https://osrs.runeshare.app/live_task_session) page as you go. Press Stop Session when you're done.

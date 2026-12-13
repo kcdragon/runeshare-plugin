@@ -12,7 +12,6 @@ import app.runeshare.api.StartTaskSession;
 import app.runeshare.api.StartTaskSessionResponse;
 import app.runeshare.api.StartTaskSessionResponseHandler;
 import com.google.gson.Gson;
-import net.runelite.api.Skill;
 import okhttp3.OkHttpClient;
 import org.junit.Before;
 import org.junit.Test;
@@ -33,8 +32,8 @@ import static org.junit.Assert.assertTrue;
 
 public class RuneSharePluginPanelTest
 {
-	private static final SkillingActivity CHOPPING_YEW = new SkillingActivity(ClickedTarget.gameObject(10822, "Chop down", "Yew tree"), Skill.WOODCUTTING);
-	private static final SkillingActivity FISHING_LOBSTERS = new SkillingActivity(ClickedTarget.npc(1522, "Cage", "Fishing spot"), Skill.FISHING);
+	private static final SkillingActivity CHOPPING_YEW = new SkillingActivity(ClickedTarget.gameObject(10822, "Chop down"), "Woodcutting: Yew trees");
+	private static final SkillingActivity FISHING_LOBSTERS = new SkillingActivity(ClickedTarget.npc(1522, "Cage"), "Fishing: Lobsters");
 	private static final WorldMapLocation EDGEVILLE = new WorldMapLocation(3087, 3481, 0);
 
 	private boolean shareLocation;
@@ -111,16 +110,16 @@ public class RuneSharePluginPanelTest
 		clickButton("Start Session");
 
 		onEdt(() -> panel.updateSkillingActivity(FISHING_LOBSTERS, null));
-		assertTrue(texts().contains("Chopping: Yew tree"));
-		assertFalse(texts().contains("Fishing: Fishing spot (Cage)"));
+		assertTrue(texts().contains("Woodcutting: Yew trees"));
+		assertFalse(texts().contains("Fishing: Lobsters"));
 
 		api.succeed(77);
 		onEdt(() -> panel.updateNpc(8059, null));
-		assertTrue(texts().contains("Chopping: Yew tree"));
+		assertTrue(texts().contains("Woodcutting: Yew trees"));
 		assertTrue(buttonLabels().contains("Stop Session"));
 
 		clickButton("Stop Session");
-		assertFalse(texts().contains("Chopping: Yew tree"));
+		assertFalse(texts().contains("Woodcutting: Yew trees"));
 		assertTrue(buttonLabels().contains("Start Session"));
 	}
 
@@ -133,7 +132,7 @@ public class RuneSharePluginPanelTest
 
 		api.fail("Unknown skilling activity");
 
-		assertTrue(texts().contains("Fishing: Fishing spot (Cage)"));
+		assertTrue(texts().contains("Fishing: Lobsters"));
 		assertTrue(texts().contains("Couldn't start the session: Unknown skilling activity."));
 	}
 

@@ -1,6 +1,8 @@
 package app.runeshare.api;
 
+import app.runeshare.ClickedTarget;
 import app.runeshare.RuneShareConfig;
+import app.runeshare.SkillingActivityLookups;
 import com.google.gson.FieldNamingPolicy;
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
@@ -25,6 +27,8 @@ public class RuneShareApi {
     private static final String RUNESHARE_HOST = "https://osrs.runeshare.app";
     private static final String BANK_TABS_PATH = "/api/bank_tabs";
     private static final String ME_PATH = "/api/me";
+    private static final String SKILLING_ACTIVITY_PATH = "/api/skilling_activity";
+    private static final int HTTP_NOT_FOUND = 404;
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
 
     private final OkHttpClient okHttpClient;
@@ -66,6 +70,35 @@ public class RuneShareApi {
         send(request, apiToken, "fetch the current user", response -> {
             if (response.isSuccessful()) {
                 runeShareConnection.reportCurrentUser(apiToken, response, parse(response.getBody(), CurrentUser.class));
+            }
+        });
+    }
+
+    public void fetchSkillingActivity(final ClickedTarget target, final String skillName, final SkillingActivityLookups.Answer answer) {
+        final String apiToken = runeShareConfig.apiToken();
+        final HttpUrl.Builder url = HttpUrl.get(RUNESHARE_HOST + SKILLING_ACTIVITY_PATH).newBuilder();
+        if (target.getObjectRunescapeId() != null) {
+            url.addQueryParameter("object_runescape_id", String.valueOf(target.getObjectRunescapeId()));
+        }
+        if (target.getNpcRunescapeId() != null) {
+            url.addQueryParameter("npc_runescape_id", String.valueOf(target.getNpcRunescapeId()));
+        }
+        url.addQueryParameter("menu_option", target.getMenuOption());
+        url.addQueryParameter("skill", skillName);
+
+        final Request request = newRequest(SKILLING_ACTIVITY_PATH, apiToken)
+                .url(url.build())
+                .get()
+                .build();
+
+        send(request, apiToken, "look up skilling activity", response -> {
+            final SkillingActivityResponse skillingActivityResponse = response.isSuccessful() ? parse(response.getBody(), SkillingActivityResponse.class) : null;
+            if (skillingActivityResponse != null && skillingActivityResponse.getName() != null) {
+                answer.found(skillingActivityResponse.getName());
+            } else if (response.getStatusCode() == HTTP_NOT_FOUND) {
+                answer.unknown();
+            } else {
+                answer.failed();
             }
         });
     }
