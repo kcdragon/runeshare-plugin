@@ -13,7 +13,9 @@ public class SkillingActivityLookupsTest
 {
 	private static final ClickedTarget YEW_TREE = ClickedTarget.gameObject(10822, "Chop down");
 
-	private final List<String> askedFor = new ArrayList<>();
+	private static final ClickedTarget FISHING_SPOT = ClickedTarget.npc(1510, "Cage");
+
+	private final List<ClickedTarget> askedFor = new ArrayList<>();
 	private final List<SkillingActivityLookups.Answer> pendingAnswers = new ArrayList<>();
 	private final List<SkillingActivity> found = new ArrayList<>();
 	private long nowMs = 0;
@@ -23,15 +25,15 @@ public class SkillingActivityLookupsTest
 	@Before
 	public void setUp()
 	{
-		lookups = new SkillingActivityLookups((target, skillName, answer) -> {
-			askedFor.add(skillName);
+		lookups = new SkillingActivityLookups((target, answer) -> {
+			askedFor.add(target);
 			pendingAnswers.add(answer);
 		}, () -> nowMs);
 	}
 
-	private void lookUp(String skillName)
+	private void lookUp(ClickedTarget target)
 	{
-		lookups.lookUp(YEW_TREE, skillName, found::add);
+		lookups.lookUp(target, found::add);
 	}
 
 	private SkillingActivityLookups.Answer lastAnswer()
@@ -42,11 +44,11 @@ public class SkillingActivityLookupsTest
 	@Test
 	public void aKnownActivityIsAskedForOnceAndRemembered()
 	{
-		lookUp("Woodcutting");
+		lookUp(YEW_TREE);
 		lastAnswer().found("Woodcutting: Yew trees");
-		lookUp("Woodcutting");
+		lookUp(YEW_TREE);
 
-		assertEquals(List.of("Woodcutting"), askedFor);
+		assertEquals(List.of(YEW_TREE), askedFor);
 		assertEquals(2, found.size());
 		assertEquals(new SkillingActivity(YEW_TREE, "Woodcutting: Yew trees"), found.get(1));
 	}
@@ -55,37 +57,37 @@ public class SkillingActivityLookupsTest
 	public void aPendingLookupIsNotAskedAgainAndAnswersTheLatestCaller()
 	{
 		final List<String> answeredCallers = new ArrayList<>();
-		lookups.lookUp(YEW_TREE, "Woodcutting", activity -> answeredCallers.add("first"));
-		lookups.lookUp(YEW_TREE, "Woodcutting", activity -> answeredCallers.add("second"));
+		lookups.lookUp(YEW_TREE, activity -> answeredCallers.add("first"));
+		lookups.lookUp(YEW_TREE, activity -> answeredCallers.add("second"));
 
 		lastAnswer().found("Woodcutting: Yew trees");
 
-		assertEquals(List.of("Woodcutting"), askedFor);
+		assertEquals(List.of(YEW_TREE), askedFor);
 		assertEquals(List.of("second"), answeredCallers);
 	}
 
 	@Test
-	public void eachSkillIsAskedAboutSeparately()
+	public void eachTargetIsAskedAboutSeparately()
 	{
-		lookUp("Agility");
+		lookUp(YEW_TREE);
 		lastAnswer().unknown();
-		lookUp("Fishing");
+		lookUp(FISHING_SPOT);
 
-		assertEquals(List.of("Agility", "Fishing"), askedFor);
+		assertEquals(List.of(YEW_TREE, FISHING_SPOT), askedFor);
 	}
 
 	@Test
 	public void anUnknownTargetIsAskedAgainOnlyAfterAWhile()
 	{
-		lookUp("Woodcutting");
+		lookUp(YEW_TREE);
 		lastAnswer().unknown();
 
 		nowMs += SkillingActivityLookups.RECHECK_UNKNOWN_AFTER_MS - 1;
-		lookUp("Woodcutting");
+		lookUp(YEW_TREE);
 		assertEquals(1, askedFor.size());
 
 		nowMs += 1;
-		lookUp("Woodcutting");
+		lookUp(YEW_TREE);
 		assertEquals(2, askedFor.size());
 		assertTrue(found.isEmpty());
 	}
@@ -93,9 +95,9 @@ public class SkillingActivityLookupsTest
 	@Test
 	public void aFailedLookupIsRetriedOnTheNextGain()
 	{
-		lookUp("Woodcutting");
+		lookUp(YEW_TREE);
 		lastAnswer().failed();
-		lookUp("Woodcutting");
+		lookUp(YEW_TREE);
 
 		assertEquals(2, askedFor.size());
 	}

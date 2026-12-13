@@ -264,16 +264,37 @@ public class RuneSharePlugin extends Plugin
 
 		if (GAME_OBJECT_OPTIONS.contains(menuAction))
 		{
-			skillingActivityDetector.targetClicked(ClickedTarget.gameObject(resolveObjectId(menuOptionClicked.getId()), menuOption));
+			targetClicked(ClickedTarget.gameObject(resolveObjectId(menuOptionClicked.getId()), menuOption));
 		}
 		else if (NPC_OPTIONS.contains(menuAction))
 		{
 			final NPC npc = menuOptionClicked.getMenuEntry().getNpc();
 			if (npc != null && npc.getId() != -1)
 			{
-				skillingActivityDetector.targetClicked(ClickedTarget.npc(npc.getId(), menuOption));
+				targetClicked(ClickedTarget.npc(npc.getId(), menuOption));
 			}
 		}
+	}
+
+	/**
+	 * Must run on the client thread. Asks RuneShare straight away, rather than
+	 * after the first XP drop, so Start shows as soon as the player clicks a
+	 * tree, rock or fishing spot RuneShare knows, even a slow one like a yew.
+	 */
+	private void targetClicked(ClickedTarget clickedTarget) {
+		skillingActivityDetector.targetClicked(clickedTarget);
+		if (skillingActivityLookups == null || panel == null || !apiTokenUsable())
+		{
+			return;
+		}
+
+		final long clickNumber = skillingActivityDetector.getClickNumber();
+		skillingActivityLookups.lookUp(clickedTarget, skillingActivity -> clientThread.invokeLater(() -> {
+			if (skillingActivityDetector.activityFound(skillingActivity, clickNumber))
+			{
+				this.panel.updateSkillingActivity(skillingActivity, readPlayerWorldMapLocation());
+			}
+		}));
 	}
 
 	@Subscribe
@@ -284,23 +305,10 @@ public class RuneSharePlugin extends Plugin
 			return;
 		}
 
-		final Skill skill = statChanged.getSkill();
-		final boolean xpGained = skillingActivityDetector.recordXp(skill, statChanged.getXp());
+		final boolean xpGained = skillingActivityDetector.recordXp(statChanged.getSkill(), statChanged.getXp());
 		if (!xpGained)
 		{
 			return;
-		}
-
-		final ClickedTarget targetToLookUp = skillingActivityDetector.targetToLookUp();
-		if (targetToLookUp != null && apiTokenUsable())
-		{
-			final long clickNumber = skillingActivityDetector.getClickNumber();
-			skillingActivityLookups.lookUp(targetToLookUp, skill.getName(), skillingActivity -> clientThread.invokeLater(() -> {
-				if (skillingActivityDetector.activityFound(skillingActivity, clickNumber))
-				{
-					this.panel.updateSkillingActivity(skillingActivity, readPlayerWorldMapLocation());
-				}
-			}));
 		}
 
 		final boolean skillingSessionRunning = runeShareSessionTracker.isRunning() && runeShareSessionTracker.isSkillingSession();

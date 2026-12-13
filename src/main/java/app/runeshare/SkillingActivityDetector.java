@@ -7,11 +7,10 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Pairs the last game object or NPC the player clicked with the XP that
- * follows. It knows nothing about which targets or skills make up an activity:
- * a click followed by XP in any skill is only a candidate, and RuneShare says
- * whether it's an activity it tracks. Once RuneShare has named an activity for
- * a click, later XP can't replace it until the player clicks again. Each click
+ * Remembers the last game object or NPC the player clicked, and the XP totals
+ * seen so far. It knows nothing about which targets make up an activity: every
+ * click is asked about, and RuneShare says whether it's an activity it tracks.
+ * XP only decides whether a session's task events are due. Each click
  * gets its own number, so an answer that arrives late is only ever shown for
  * the click it was asked for, even when the player clicks the same target again
  * or logs out in between.
@@ -49,15 +48,6 @@ public class SkillingActivityDetector {
     public boolean recordXp(Skill skill, int xp) {
         final Integer previousXp = lastXpBySkill.put(skill, xp);
         return previousXp != null && xp > previousXp;
-    }
-
-    /**
-     * The target to ask RuneShare about after an XP gain, or null when nothing
-     * was clicked or RuneShare already named the activity for this click.
-     */
-    @Nullable
-    public ClickedTarget targetToLookUp() {
-        return activityFoundForLastClick ? null : lastClickedTarget;
     }
 
     /**

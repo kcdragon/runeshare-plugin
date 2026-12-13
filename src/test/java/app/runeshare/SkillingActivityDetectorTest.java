@@ -4,9 +4,7 @@ import net.runelite.api.Skill;
 import org.junit.Before;
 import org.junit.Test;
 
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class SkillingActivityDetectorTest
@@ -39,29 +37,16 @@ public class SkillingActivityDetectorTest
 	}
 
 	@Test
-	public void anyClickedTargetIsLookedUpWhateverItIs()
-	{
-		assertNull(detector.targetToLookUp());
-
-		detector.targetClicked(YEW_TREE);
-		assertEquals(YEW_TREE, detector.targetToLookUp());
-
-		detector.targetClicked(FISHING_SPOT);
-		assertEquals(FISHING_SPOT, detector.targetToLookUp());
-	}
-
-	@Test
-	public void aFoundActivityStopsLookupsUntilTheNextClick()
+	public void anActivityIsShownOncePerClick()
 	{
 		detector.targetClicked(YEW_TREE);
 
 		final long clickNumber = detector.getClickNumber();
 		assertTrue(detector.activityFound(new SkillingActivity(YEW_TREE, "Woodcutting: Yew trees"), clickNumber));
-		assertNull(detector.targetToLookUp());
-		assertFalse(detector.activityFound(new SkillingActivity(YEW_TREE, "Firemaking: Yew logs"), clickNumber));
+		assertFalse(detector.activityFound(new SkillingActivity(YEW_TREE, "Woodcutting: Yew trees"), clickNumber));
 
 		detector.targetClicked(YEW_TREE);
-		assertEquals(YEW_TREE, detector.targetToLookUp());
+		assertTrue(detector.activityFound(new SkillingActivity(YEW_TREE, "Woodcutting: Yew trees"), detector.getClickNumber()));
 	}
 
 	@Test
@@ -72,7 +57,7 @@ public class SkillingActivityDetectorTest
 		detector.targetClicked(FISHING_SPOT);
 
 		assertFalse(detector.activityFound(new SkillingActivity(YEW_TREE, "Woodcutting: Yew trees"), yewClick));
-		assertEquals(FISHING_SPOT, detector.targetToLookUp());
+		assertTrue(detector.activityFound(new SkillingActivity(FISHING_SPOT, "Fishing: Lobsters"), detector.getClickNumber()));
 	}
 
 	@Test
@@ -91,9 +76,10 @@ public class SkillingActivityDetectorTest
 	public void resetForgetsTheClickAndTheXp()
 	{
 		detector.targetClicked(YEW_TREE);
+		final long clickNumber = detector.getClickNumber();
 		detector.reset();
 
-		assertNull(detector.targetToLookUp());
+		assertFalse(detector.activityFound(new SkillingActivity(YEW_TREE, "Woodcutting: Yew trees"), clickNumber));
 		assertFalse(detector.recordXp(Skill.WOODCUTTING, 2000));
 	}
 }

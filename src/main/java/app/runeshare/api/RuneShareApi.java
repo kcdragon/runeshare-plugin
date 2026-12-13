@@ -74,7 +74,7 @@ public class RuneShareApi {
         });
     }
 
-    public void fetchSkillingActivity(final ClickedTarget target, final String skillName, final SkillingActivityLookups.Answer answer) {
+    public void fetchSkillingActivity(final ClickedTarget target, final SkillingActivityLookups.Answer answer) {
         final String apiToken = runeShareConfig.apiToken();
         final HttpUrl.Builder url = HttpUrl.get(RUNESHARE_HOST + SKILLING_ACTIVITY_PATH).newBuilder();
         if (target.getObjectRunescapeId() != null) {
@@ -84,7 +84,6 @@ public class RuneShareApi {
             url.addQueryParameter("npc_runescape_id", String.valueOf(target.getNpcRunescapeId()));
         }
         url.addQueryParameter("menu_option", target.getMenuOption());
-        url.addQueryParameter("skill", skillName);
 
         final Request request = newRequest(SKILLING_ACTIVITY_PATH, apiToken)
                 .url(url.build())
