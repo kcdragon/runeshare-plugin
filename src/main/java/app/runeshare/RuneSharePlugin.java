@@ -348,7 +348,8 @@ public class RuneSharePlugin extends Plugin
 	public void onVarbitChanged(VarbitChanged varbitChanged)
 	{
 		final boolean questPointsChanged = varbitChanged.getVarpId() == VarPlayerID.QP;
-		if (questPointsChanged && runeShareConfig.syncQuestsAndLevels())
+		final boolean diaryCompletionChanged = AchievementDiary.tracksCompletion(varbitChanged.getVarbitId());
+		if ((questPointsChanged || diaryCompletionChanged) && runeShareConfig.syncQuestsAndLevels())
 		{
 			scheduleProgressSync();
 		}
@@ -520,7 +521,7 @@ public class RuneSharePlugin extends Plugin
 		final String leagueName = playerAccount.isLeagues() ? PlannerCharacter.leagueName(client.getVarbitValue(VarbitID.LEAGUE_TYPE)) : null;
 		final boolean leagueNotKnown = playerAccount.isLeagues() && leagueName == null;
 		if (leagueNotKnown) {
-			log.debug("Not syncing quests and levels: this Leagues world doesn't say which league it is.");
+			log.debug("Not syncing quests, diaries and levels: this Leagues world doesn't say which league it is.");
 			return null;
 		}
 
@@ -536,6 +537,7 @@ public class RuneSharePlugin extends Plugin
 				.accountType(playerAccount.getAccountType())
 				.leagueName(leagueName)
 				.completedQuests(completedQuests)
+				.completedDiaries(AchievementDiary.completedNames(client::getVarbitValue))
 				.levels(PlannerCharacter.levelsBySkillName(client::getRealSkillLevel))
 				.build();
 	}

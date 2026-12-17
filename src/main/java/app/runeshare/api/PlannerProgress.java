@@ -24,5 +24,7 @@ public class PlannerProgress {
 
     List<String> completedQuests;
 
+    List<String> completedDiaries;
+
     Map<String, Integer> levels;
 }

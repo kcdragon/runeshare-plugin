@@ -467,7 +467,7 @@ public class RuneSharePluginPanel extends PluginPanel {
     private void addUnlockPlannerSection(JPanel containerPanel) {
         final PlannerProgressSync.Status syncStatus = plannerProgressSync.getStatus();
         if (syncStatus == null) {
-            containerPanel.add(createBodyText("Your quests and levels sync when you log in, gain a level or complete a quest."));
+            containerPanel.add(createBodyText("Your quests, diaries and levels sync when you log in, gain a level, complete a quest or finish a diary tier."));
             return;
         }
 
@@ -483,14 +483,14 @@ public class RuneSharePluginPanel extends PluginPanel {
         final String plannerName = plannerName(syncStatus);
         switch (syncStatus.getState()) {
             case SYNCING:
-                return "Syncing quests and levels to " + plannerName + "...";
+                return "Syncing quests, diaries and levels to " + plannerName + "...";
             case SYNCED:
-                return "Synced quests and levels to " + plannerName + " at " + SYNCED_AT_FORMAT.format(syncStatus.getSyncedAt()) + ".";
+                return "Synced quests, diaries and levels to " + plannerName + " at " + SYNCED_AT_FORMAT.format(syncStatus.getSyncedAt()) + ".";
             case RETRYING:
-                return "Couldn't sync quests and levels (" + syncStatus.getFailure() + "), retrying.";
+                return "Couldn't sync quests, diaries and levels (" + syncStatus.getFailure() + "), retrying.";
             case FAILED:
             default:
-                return asSentence("Couldn't sync quests and levels: " + syncStatus.getFailure());
+                return asSentence("Couldn't sync quests, diaries and levels: " + syncStatus.getFailure());
         }
     }
 
