@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A RuneLite external plugin for [RuneShare](https://osrs.runeshare.app/), a site for sharing and discovering Old School RuneScape bank tag tabs. The plugin pushes the player's active bank tag tab to the RuneShare API, tracks combat "task sessions" (XP gained while fighting a given NPC), and, when the player opts in with "Sync quests and levels", syncs their completed quests and real levels to their Unlock Planner.
+A RuneLite external plugin for [RuneShare](https://osrs.runeshare.app/), a site for sharing and discovering Old School RuneScape bank tag tabs. The plugin pushes the player's active bank tag tab to the RuneShare API, tracks combat "task sessions" (XP gained while fighting a given NPC), and, when the player opts in with "Sync quests, diaries and levels", syncs their completed quests, achievement diary tiers and real levels to their Unlock Planner.
 
 Users authenticate with a per-user API token created at https://osrs.runeshare.app/api_tokens and pasted into the plugin's RuneLite settings.
 

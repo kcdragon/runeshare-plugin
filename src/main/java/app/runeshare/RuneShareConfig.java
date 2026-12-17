@@ -43,8 +43,8 @@ public interface RuneShareConfig extends Config
 
 	@ConfigItem(
 			keyName = SYNC_QUESTS_AND_LEVELS_CONFIG_KEY,
-			name = "Sync quests and levels",
-			description = "If checked, your completed quests, real skill levels, account type and league are sent to your RuneShare Unlock Planner for this character when you log in, gain a level or complete a quest. Uncheck it to stop syncing."
+			name = "Sync quests, diaries and levels",
+			description = "If checked, your completed quests and achievement diaries, real skill levels, account type and league are sent to your RuneShare Unlock Planner for this character when you log in, gain a level, complete a quest or finish a diary tier. Uncheck it to stop syncing."
 	)
 	default boolean syncQuestsAndLevels() { return false; }
 }
