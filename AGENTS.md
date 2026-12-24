@@ -10,6 +10,16 @@ Never run the plugin's tests: no `./gradlew test`, `./gradlew build` or
 `mise exec -- ./gradlew compileJava compileTestJava` instead, and leave running the
 tests to the human.
 
+## MCP server
+
+`.mcp.json` (Claude) and `.codex/config.toml` (Codex) give agents one server,
+`runeshare-admin`: read-only SQL against RuneShare's production database, for RuneShare
+admins only. `.claude/settings.json` approves it. Sign in with OAuth in the browser, once per
+computer and client, from this folder: `claude mcp login runeshare-admin` and
+`codex mcp login runeshare-admin`. Never commit a credential, and don't also add it with
+`claude mcp add` or `codex mcp add`: a registration on the computer hides the tracked one in
+Claude, and gives Codex the server in every folder.
+
 ## What this is
 
 A RuneLite external plugin for [RuneShare](https://osrs.runeshare.app/), a site for sharing and discovering Old School RuneScape bank tag tabs. The plugin does two things: pushes the player's active bank tag tab to the RuneShare API, and tracks "task sessions": XP gained while fighting a given NPC, or while gathering at a tree, rock or fishing spot (Woodcutting, Mining and Fishing).

@@ -1,0 +1,9 @@
+{
+  "enabledMcpjsonServers": ["runeshare-admin"],
+  "permissions": {
+    "allow": [
+      "mcp__runeshare-admin__explain_sql",
+      "mcp__runeshare-admin__run_sql"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "runeshare-admin": {
+      "type": "http",
+      "url": "https://runeshare.app/admin/mcp"
+    }
+  }
+}

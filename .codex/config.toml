@@ -1,0 +1,3 @@
+[mcp_servers.runeshare-admin]
+url = "https://runeshare.app/admin/mcp"
+default_tools_approval_mode = "writes"
